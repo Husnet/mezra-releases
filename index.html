@@ -1561,6 +1561,16 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .dlc-tot{border-top:1px dashed var(--line2);padding-top:6px;margin-top:2px;font-weight:600}
 .dlc-tot .hs-sw{visibility:hidden}
 .dlc-note{margin:0;font-size:12.5px}
+/* 3.92: Diğer › Notlar */
+.nt .ntadd{margin:4px 0 14px}
+.ntsearch{margin:0 0 6px}
+.ntmon h3{font-size:14px;font-weight:650;color:var(--muted);margin:14px 4px 6px;text-transform:capitalize}
+.ntitem{align-items:flex-start!important;gap:12px}
+.ntd{display:flex;flex-direction:column;align-items:center;min-width:38px;padding-top:2px}
+.ntd b{font-family:var(--serif,inherit);font-size:22px;line-height:1}
+.ntd small{font-size:11.5px;color:var(--muted);margin-top:3px}
+.ntx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.45;text-align:left;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
+.ntta{min-height:180px;resize:vertical;font:inherit;line-height:1.45}
 </style>
 </head>
 <body>
@@ -1853,6 +1863,14 @@ tr:{
   dlc_t:"Zaman içinde dal sayısı", dlc_r_m6:"6 ay", dlc_r_y1:"1 yıl", dlc_r_all:"Tümü", dlc_lbl:"Seralarda asılı dal sayısı, zamana göre",
   dlc_today:"bugün", dlc_avg:"{n} günün ortalaması", dlc_tot:"Toplam",
   dlc_note:"Kayıtlardan hesaplanır: bağlanan dallar eklenir, Hasat'ta kesilen dallar düşülür, sayım sayıyı düzeltir. Her nokta önceki günlerin ortalamasıdır, son nokta bugünkü sayıdır. Bir seranın çizgisini gizlemek ya da göstermek için adına dokunun.",
+  nt_nav:"Notlar", nt_nav_sub:"Tarihli notlarınız; yapay zekâ asistanı da okur", nt_title:"Notlar",
+  nt_intro:"Kararlarınızı, gözlemlerinizi, anlaşmaları, planları ve hatırlanması gerekenleri tarihleriyle yazın. Yapay zekâ asistanı yorum, tavsiye ve tahmin yaparken bu notları da okur ve hesaba katar. Notları yalnızca siz görürsünüz.",
+  nt_add:"Not ekle", nt_add_t:"Yeni not", nt_edit_t:"Notu düzenle", nt_date:"Tarih", nt_text:"Not",
+  nt_ph:"Örnek: Güllümuara'nın naylonu ocakta değişecek. Komisyoncu Ali Bey grant için 45 ₺ verdi.",
+  nt_ai_hint:"Yapay zekâ asistanı bu notu tarihiyle birlikte görür.", nt_empty:"Henüz not yok. İlk notunuzu ekleyin.",
+  nt_search:"Notlarda ara", nt_none_q:"Bu aramaya uyan not yok.",
+  nt_err_tx:"Notu yazın.", nt_err_d:"Geçerli bir tarih seçin.", nt_saved:"Not kaydedildi", nt_deleted:"Not silindi",
+  adv_tl_notes:"Notlar okunuyor",
   dl_tab:"Dallar", dl_title:"Seralardaki dallar", dl_intro:"Her seradaki muz dalı: son sayım + sonradan bağlananlar − Hasat'ta kesilenler. Sayım, o günün kesiminden sonra yapılmış sayılır.",
   dl_no_areas:"Muz serası yok. Ayarlar › Alanlar'da seranın türünü “Muz serası” seçin.", dl_total:"Tüm seralarda, {d} itibarıyla", dl_unit:"dal",
   dl_none:"Henüz sayım yok", dl_line_c:"Sayım {d}: {n}", dl_line_nc:"Sayım yok", dl_line_b:"+{n} bağlandı", dl_line_k:"−{n} kesildi",
@@ -2062,6 +2080,7 @@ const LOCS = [["anamur","Anamur",36.075,32.836],["bozyazi","Bozyazı",36.108,32.
 
 /* ---------- icons: 24px stroke glyphs ---------- */
 const ICONS = {
+  note:'<path d="M7 3.5h7.5l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14.5 3.5V7.5h4M8.5 12h7M8.5 15.5h5"/>',
   fx:'<circle cx="12" cy="12" r="8.5"/><path d="M14.6 9.3c-.4-.9-1.4-1.5-2.6-1.5-1.5 0-2.6.8-2.6 2s1.1 1.7 2.6 2.1 2.7 1 2.7 2.2-1.2 2.1-2.7 2.1c-1.3 0-2.4-.6-2.8-1.6M12 6v1.8M12 16.2V18"/>',
   mic:'<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>',
   trend:'<path d="M3 17.5l6-6 4 4 7.5-8"/><path d="M15 7.5h5.5V13"/>',
@@ -2376,7 +2395,7 @@ var EXP_CATS = [['mazot','fuel'], ['arac','truck'], ['yiyecek','food'], ['maas',
 var INC_CATS = [['satis','basket'], ['destek','gift'], ['diger','dots']];
 var PRODS = ['Muz', 'Çilek', 'Avokado', 'Kivi', 'Ceviz', 'Domates', 'Biber'];
 var PROD_COL = { 'Muz':'#e3b021', 'Çilek':'#d9465a', 'Avokado':'#4f7d2c', 'Kivi':'#8a9a2b', 'Ceviz':'#8a5a3b', 'Domates':'#e0533a', 'Biber':'#2f9e5b' };
-var PAGE_TABS = ['more', 'fin', 'debt', 'harv', 'hstat', 'fx', 'ai', 'adv', 'chat', 'jr', 'jrt', 'map', 'mapl', 'mapz', 'hacc', 'dal', 'fc'];
+var PAGE_TABS = ['more', 'fin', 'debt', 'harv', 'hstat', 'fx', 'ai', 'adv', 'chat', 'jr', 'jrt', 'map', 'mapl', 'mapz', 'hacc', 'dal', 'fc', 'notes'];
 /* yevmiye (day wages) can be booked to a section of the farm: Muz, Çilek, Bahçe, Kuz… (br) */
 /* expense sub-items (br): the section a day wage is booked to, the supplier of fertiliser, the vehicle… */
 var SUBS = {
@@ -3002,6 +3021,7 @@ function onBooksClick(a, act, id, sh, st){
   if (!isV() && onMapClick(a, act, id, sh, st)) return true;
   if (!isV() && onHAccClick(a, act, id)) return true;
   if (!isV() && onDalClick(a, act, id, sh, st)) return true;
+  if (onNotesClick(a, act, id, sh, st)) return true;
   if (!isV() && onFcClick(a, act)) return true;
   if (!isV() && onDebtClick(a, act, id, sh, st)) return true;
   if (act === 'go-tasks'){ closeDrawer(); closeAllSheets(); UI.preview = ''; setTab(UI.taskTab || 'today'); return true; }
@@ -3762,6 +3782,7 @@ function advSummary(){
   o.data_notes = { first_finance_entry:first(DB.fin, 'd'), first_harvest:first(DB.harv, 'd'), harvest_records_12m:h12, harvest_records_without_price_12m:hNoPrice,
     expense_entries_12m:e12, expense_entries_without_area_12m:eNoArea, attendance_days_recorded:Object.keys(DB.att).length, journal_records:jr.length, tasks:DB.tasks.length,
     sensors:'none connected to Mezra (no temperature, humidity or soil data recorded)' };
+  o.farmer_notes = advNotes();
   return o;
 }
 
@@ -3797,7 +3818,9 @@ var ADV_TOOLS = [
       days:{ type:'integer', minimum:1, maximum:60 }, hours:{ type:'number', description:'hours per day, optional' },
       priority:{ type:'integer', enum:[0, 1, 2], description:'0 normal, 1 important, 2 urgent' },
       note:{ type:'string', description:'how to do it: steps, materials, safety (Turkish)' },
-      reason:{ type:'string', description:'one line: why this task (Turkish)' } }, required:['title', 'category', 'date'] } } }, required:['tasks'] } }
+      reason:{ type:'string', description:'one line: why this task (Turkish)' } }, required:['title', 'category', 'date'] } } }, required:['tasks'] } },
+  { name:'notes', description:'The farmer\'s own dated notes (Diğer › Notlar): decisions, agreements, observations, plans, prices heard, things to remember. farm_summary.farmer_notes holds the latest; this tool reads them all, by dates and/or words, newest first, whole notes.',
+    input_schema:{ type:'object', properties:{ from:{ type:'string', description:'YYYY-MM-DD (optional)' }, to:{ type:'string', description:'YYYY-MM-DD (optional)' }, search:{ type:'string', description:'words that must all be in the note (optional)' } } } }
 ];
 function advToolLabel(name, i){
   i = i || {};
@@ -3815,6 +3838,7 @@ function advToolLabel(name, i){
     case 'web_search': return t('adv_tl_web', { q:i.query || '' });
     case 'workload': return t('adv_tl_work') + rg;
     case 'bunches': return t('adv_tl_dal');
+    case 'notes': return t('adv_tl_notes');
   }
   return name;
 }
@@ -3824,6 +3848,7 @@ async function advRunTool(name, i){
   var area = advAreaArg(i.area), r, out;
   if (area === '?') return { text:JSON.stringify({ error:'unknown greenhouse "' + i.area + '"', greenhouses:DB.areas.map(function(a){ return { id:a.id, name:a.name }; }) }), err:true };
   switch (name){
+    case 'notes': out = advNotesTool(i); break;
     case 'finance_entries': {
       r = advRange(i, 12); var side = ['inc', 'exp'].indexOf(i.side) >= 0 ? i.side : 'both', cat = String(i.category || ''), q = String(i.search || '').toLocaleLowerCase('tr').trim(), rows = [];
       var hit = function(row){ return !q || [row.note, row.sub, row.person, row.area].join(' ').toLocaleLowerCase('tr').indexOf(q) >= 0; };
@@ -4035,6 +4060,7 @@ function advSystem(lang, web){
     '- Puantaj = attendance and wage payments. Salaried staff (maaş) and day workers (yevmiye). Wage payments made in Puantaj appear as expenses (source "puantaj"). Hand entries may name the worker in the note.',
     '- Bananas: grades Grant (1st class), Yerli (2nd), İkinci (3rd). dal or hevenk = bunch; kg per bunch measures bunch weight. Buyers: sarartmacı (ripening house) or komisyoncu (commission agent at the wholesale market, hal).',
     '- Areas = greenhouses and fields, size in dekar (1 da = 1000 m²). Sera günlüğü = dated register of each greenhouse: event kinds (gozlem observation, gelisim growth, koruma pests/diseases, sulama irrigation/fertigation, bakim maintenance work, hasat harvest, onarim repair, hava weather event), state iyi / dikkat / sorun, notes and photos.',
+    '- Notlar = the farmer\'s own dated notes: decisions, agreements, observations, plans, prices heard, reminders. farm_summary.farmer_notes holds the latest, the notes tool reads them all. They carry what the other data does not: read them, take them into account in every summary, analysis, advice, forecast and plan, say which note you rely on (its date), and say so when the data disagrees with a note or a note is out of date.',
     '- The Turkish lira loses value quickly: compare prices and costs over time in USD or EUR too (rates are in the data), and mention inflation when comparing ₺ amounts across months.',
     '- Recorded data can be incomplete (missing prices, expenses without greenhouse, no sensors). Say what is missing and how to record it in Mezra: Hasat (kg, price, grade, bunches, buyer, greenhouse), Gelir-Gider (greenhouse and sub-item on expenses), Puantaj, İşler (tasks with greenhouse), Sera günlüğü (state, photos).',
     '',
@@ -7292,6 +7318,106 @@ function dlcHTML(){
     + dlcChart(D) + dlcTip(D) + '<p class="hint dlc-note">' + esc(t('dlc_note')) + '</p></div></section>';
 }
 
+/* ================= 3.92 Diğer › Notlar: the farmer's dated notes, read by the AI assistant =================
+   DB.notes = [{ id, d:'YYYY-MM-DD', tx, t (written, ms), u (changed, ms) }], newest first. Kept with the admin's private
+   data (cloud: farms/{fid}/private/main, like the debts); never shown to workers or viewers. The assistant gets the
+   latest notes in its farm summary (advNotes) and reads the others with its notes tool. */
+var NT_ACTS = ['go-notes', 'nt-add', 'nt-edit', 'nt-save', 'nt-del'];
+var NT_MAX = 4000;
+function ntCmp(a, b){ return a.d < b.d ? 1 : a.d > b.d ? -1 : (b.t || 0) - (a.t || 0); }
+function normNotes(list){
+  return (Array.isArray(list) ? list : []).filter(function(x){ return x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && String(x.tx || '').trim(); })
+    .map(function(x){ return { id:String(x.id || uid()).slice(0, 24), d:x.d, tx:String(x.tx).trim().slice(0, NT_MAX), t:+x.t || 0, u:+x.u || 0 }; })
+    .sort(ntCmp);
+}
+function ntUI(){ if (!UI.nt) UI.nt = { q:'' }; return UI.nt; }
+function viewNotes(){
+  var U = ntUI(), L = (DB.notes || []).slice().sort(ntCmp);
+  var h = band({ title:t('nt_title'), back:true, noGear:true }) + '<div class="page nt">';
+  h += '<p class="hint" style="margin-top:0">' + esc(t('nt_intro')) + '</p>';
+  h += '<button class="btn block primary ntadd" data-act="nt-add">' + ic('plus', 'sm') + esc(t('nt_add')) + '</button>';
+  if (!L.length) return h + emptyCard(t('nt_title'), t('nt_empty'), '', 'note') + '</div>';
+  if (L.length > 5) h += '<div class="field ntsearch"><input class="inp" id="ntQ" type="search" value="' + esc(U.q) + '" placeholder="' + esc(t('nt_search')) + '" autocomplete="off" aria-label="' + esc(t('nt_search')) + '"></div>';
+  var cur = '';
+  h += '<div class="ntlist">';
+  L.forEach(function(x){
+    var ym = x.d.slice(0, 7);
+    if (ym !== cur){ if (cur) h += '</div></section>'; cur = ym; h += '<section class="ntmon" data-ym="' + ym + '"><h3>' + esc(fmtMonth(ym)) + '</h3><div class="group">'; }
+    h += '<button class="item click btnitem ntitem" data-act="nt-edit" data-id="' + esc(x.id) + '" data-s="' + esc((x.tx + ' ' + fmtDMY(x.d)).toLocaleLowerCase('tr')) + '">'
+      + '<span class="ntd"><b>' + esc(String(+x.d.slice(8))) + '</b><small>' + esc(dshort(x.d)) + '</small></span>'
+      + '<span class="grow ntx">' + esc(x.tx) + '</span></button>';
+  });
+  h += '</div></section></div><p class="hint ntnone" hidden>' + esc(t('nt_none_q')) + '</p>';
+  return h + '</div>';
+}
+/* the search hides what does not match, without drawing the page again (the field keeps the focus) */
+function ntFilter(q){
+  q = String(q || '').toLocaleLowerCase('tr').trim(); ntUI().q = q;
+  var any = false;
+  $$('.ntmon').forEach(function(sec){
+    var vis = 0; $$('.ntitem', sec).forEach(function(it){ var on = !q || it.dataset.s.indexOf(q) >= 0; it.hidden = !on; if (on) vis++; });
+    sec.hidden = !vis; if (vis) any = true;
+  });
+  var no = $('.ntnone'); if (no) no.hidden = any;
+}
+document.addEventListener('input', function(e){ if (e.target && e.target.id === 'ntQ') ntFilter(e.target.value); });
+function openNoteForm(id){
+  var x = id ? (DB.notes || []).filter(function(n){ return n.id === id; })[0] : null;
+  openSheet({ state:{ id:x ? x.id : '' }, render:function(){
+    var b = '<div class="field"><label for="ntDate">' + esc(t('nt_date')) + '</label><input class="inp" type="date" id="ntDate" value="' + (x ? x.d : today()) + '"></div>'
+      + '<div class="field"><label for="ntTx">' + esc(t('nt_text')) + '</label><textarea class="inp ntta" id="ntTx" rows="8" maxlength="' + NT_MAX + '" placeholder="' + esc(t('nt_ph')) + '">' + esc(x ? x.tx : '') + '</textarea></div>'
+      + '<p class="hint">' + esc(t('nt_ai_hint')) + '</p><p class="err" id="ntErr" hidden></p>';
+    return { title:t(x ? 'nt_edit_t' : 'nt_add_t'), body:b,
+      foot:(x ? '<button class="btn danger" data-act="nt-del" data-id="' + esc(x.id) + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>' : '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>')
+        + '<span class="spacer"></span><button class="btn primary" data-act="nt-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' };
+  } });
+  setTimeout(function(){ var i = $('#ntTx'); if (i && !x) i.focus(); }, 80);
+}
+function ntSave(sh, st){
+  var d = ($('#ntDate', sh.el) || {}).value || today(), tx = String(($('#ntTx', sh.el) || {}).value || '').trim(), err = $('#ntErr', sh.el);
+  if (!tx){ err.textContent = t('nt_err_tx'); err.hidden = false; return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)){ err.textContent = t('nt_err_d'); err.hidden = false; return; }
+  snap(); if (!DB.notes) DB.notes = [];
+  var x = st.id ? DB.notes.filter(function(n){ return n.id === st.id; })[0] : null;
+  if (x){ x.d = d; x.tx = tx.slice(0, NT_MAX); x.u = Date.now(); }
+  else DB.notes.push({ id:uid(), d:d, tx:tx.slice(0, NT_MAX), t:Date.now(), u:0 });
+  DB.notes = normNotes(DB.notes);
+  closeSheet(sh); commit(); toast(t('nt_saved'), true);
+}
+function onNotesClick(a, act, id, sh, st){
+  if (NT_ACTS.indexOf(act) < 0) return false;
+  if (isW() || isV()) return true;
+  switch (act){
+    case 'go-notes': closeDrawer(); closeAllSheets(); UI.preview = ''; setTab('notes'); return true;
+    case 'nt-add': openNoteForm(''); return true;
+    case 'nt-edit': openNoteForm(id); return true;
+    case 'nt-save': if (sh && st) ntSave(sh, st); return true;
+    case 'nt-del': if (armed(a)){ snap(); DB.notes = (DB.notes || []).filter(function(n){ return n.id !== id; }); if (sh) closeSheet(sh); commit(); toast(t('nt_deleted'), true); } return true;
+  }
+  return false;
+}
+/* ---------- for the AI assistant ---------- */
+/* in the farm summary: the latest notes first, as many as fit in about 8 000 characters (each at most 1 500) */
+function advNotes(){
+  var L = (DB.notes || []).slice().sort(ntCmp), out = [], used = 0;
+  for (var i = 0; i < L.length; i++){
+    var tx = L[i].tx.length > 1500 ? L[i].tx.slice(0, 1500) + '…' : L[i].tx;
+    if (out.length >= 5 && used + tx.length > 8000) break;
+    out.push({ date:L[i].d, weekday:dayName(L[i].d), note:tx }); used += tx.length;
+  }
+  return { count:L.length, older_not_shown:L.length - out.length || undefined, notes:out };
+}
+/* the notes tool: by dates and/or words, newest first, whole notes, at most 100 */
+function advNotesTool(i){
+  var from = /^\d{4}-\d{2}-\d{2}$/.test(i.from || '') ? i.from : '', to = /^\d{4}-\d{2}-\d{2}$/.test(i.to || '') ? i.to : '';
+  var words = String(i.search || '').toLocaleLowerCase('tr').split(/\s+/).filter(Boolean);
+  var L = (DB.notes || []).slice().sort(ntCmp).filter(function(x){
+    if (from && x.d < from) return false; if (to && x.d > to) return false;
+    var s = x.tx.toLocaleLowerCase('tr'); return words.every(function(w){ return s.indexOf(w) >= 0; });
+  });
+  return { total_notes:(DB.notes || []).length, matching:L.length, notes:L.slice(0, 100).map(function(x){ return { date:x.d, weekday:dayName(x.d), note:x.tx, changed:x.u ? new Date(x.u).toISOString().slice(0, 10) : undefined }; }), truncated:L.length > 100 ? L.length : undefined };
+}
+
 function viewDal(){
   var h = band({ title:t('dl_title'), back:true, noGear:true }) + '<div class="page">';
   if (!DB.areas.some(dlIsBanana)) return h + emptyCard(t('dl_title'), t('dl_no_areas'), '', 'banana') + '</div>';
@@ -8208,7 +8334,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.91';
+const VERSION = '3.92';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -8388,6 +8514,7 @@ function normalizeDB(d){
   normBooks(d, out, aids);
   out.debts = normDebts(d.debts);
   out.jr = normJr(d.jr);
+  out.notes = normNotes(d.notes);
   return out;
 }
 function load(){
@@ -8846,7 +8973,7 @@ function render(){
   v.classList.toggle('fixed', !isW() && UI.tab === 'plan' && UI.planMode === 'week');
   v.classList.toggle('chatv', UI.tab === 'chat' && !!UI.chatOpen && chatOn());
   v.classList.toggle('mapv', (UI.tab === 'map' || (UI.tab === 'mapz' && !!UI.mpz)) && !isW() && !isV());
-  v.innerHTML = isV() ? vRun(() => UI.tab === 'fin' ? viewFin() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'fx' ? viewFx() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : viewHarv()) : UI.tab === 'chat' ? viewChat() : isW() ? (UI.tab === 'plan' ? viewWPlan() : UI.tab === 'team' ? viewWTeam() : viewWToday()) : UI.tab === 'today' ? viewToday() : UI.tab === 'plan' ? viewPlan() : UI.tab === 'tasks' ? viewTasks() : UI.tab === 'team' ? viewTeam() : UI.tab === 'pay' ? viewPay() : UI.tab === 'fin' ? viewFin() : UI.tab === 'harv' ? viewHarv() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'debt' ? viewDebts() : UI.tab === 'fx' ? viewFx() : UI.tab === 'adv' ? viewAdv() : UI.tab === 'ai' ? viewAI() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : UI.tab === 'hacc' ? viewHAcc() : UI.tab === 'dal' ? viewDal() : UI.tab === 'fc' ? viewFc() : UI.tab === 'map' ? viewMap() : UI.tab === 'mapz' ? viewMapZoom() : UI.tab === 'mapl' ? viewMapList() : viewMore();
+  v.innerHTML = isV() ? vRun(() => UI.tab === 'fin' ? viewFin() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'fx' ? viewFx() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : viewHarv()) : UI.tab === 'chat' ? viewChat() : isW() ? (UI.tab === 'plan' ? viewWPlan() : UI.tab === 'team' ? viewWTeam() : viewWToday()) : UI.tab === 'today' ? viewToday() : UI.tab === 'plan' ? viewPlan() : UI.tab === 'tasks' ? viewTasks() : UI.tab === 'team' ? viewTeam() : UI.tab === 'pay' ? viewPay() : UI.tab === 'fin' ? viewFin() : UI.tab === 'harv' ? viewHarv() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'debt' ? viewDebts() : UI.tab === 'fx' ? viewFx() : UI.tab === 'adv' ? viewAdv() : UI.tab === 'ai' ? viewAI() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : UI.tab === 'hacc' ? viewHAcc() : UI.tab === 'dal' ? viewDal() : UI.tab === 'fc' ? viewFc() : UI.tab === 'notes' ? viewNotes() : UI.tab === 'map' ? viewMap() : UI.tab === 'mapz' ? viewMapZoom() : UI.tab === 'mapl' ? viewMapList() : viewMore();
   v.scrollTop = UI.scroll[UI.tab] || 0;
   renderTabbar(); renderFab();
   const nb = $('#boardWrap');
@@ -10127,7 +10254,7 @@ const PUB = ['id','name','role','phone','color','hours','active','team','leaves'
 function cloudDocs(db){
   const S = Object.assign({}, db.settings); delete S.theme; delete S.lang; S.started = true;
   const farm = { owner:RI.fid, name:db.settings.farm || '', settings:S, teams:db.teams, areas:db.areas, staff:db.staff.map(s => { const o = {}; PUB.forEach(k => { o[k] = s[k]; }); return o; }) };
-  const priv = { staff:{}, noteHide:db.noteHide || { inc:[], exp:[], hv:[] }, debts:db.debts || [] }; db.staff.forEach(s => { priv.staff[s.id] = { wage:s.wage, sal:s.sal, until:s.until, note:s.note }; });
+  const priv = { staff:{}, noteHide:db.noteHide || { inc:[], exp:[], hv:[] }, debts:db.debts || [], notes:db.notes || [] }; db.staff.forEach(s => { priv.staff[s.id] = { wage:s.wage, sal:s.sal, until:s.until, note:s.note }; });
   const tasks = {}; db.tasks.forEach(x => { const o = Object.assign({}, x); delete o.photos; tasks[x.id] = o; });
   const money = {}, M = ym => money[ym] || (money[ym] = { att:{}, pays:[], adj:[], fin:[], harv:[] });
   for (const d in db.att) M(d.slice(0, 7)).att[d] = db.att[d];
@@ -10169,7 +10296,7 @@ function assemble(farm, tasks, priv, money){
   const keepTheme = DB.settings.theme;
   const db = { v:3, settings:Object.assign({}, farm.settings || {}, { started:true, theme:keepTheme, farm:farm.name || '' }), teams:farm.teams || [], areas:farm.areas || [],
     staff:(farm.staff || []).map(s => Object.assign({}, s, (priv && priv.staff && priv.staff[s.id]) || {})),
-    tasks:tasks.map(d => Object.assign({}, d.data, { id:d.id, photos:(taskById(d.id) || {}).photos || [] })), att:{}, pays:[], adj:[], fin:[], harv:[], noteHide:(priv && priv.noteHide) || {}, debts:(priv && priv.debts) || [] };
+    tasks:tasks.map(d => Object.assign({}, d.data, { id:d.id, photos:(taskById(d.id) || {}).photos || [] })), att:{}, pays:[], adj:[], fin:[], harv:[], noteHide:(priv && priv.noteHide) || {}, debts:(priv && priv.debts) || [], notes:(priv && priv.notes) || [] };
   (money || []).forEach(m => { Object.assign(db.att, m.data.att || {}); (m.data.pays || []).forEach(p => db.pays.push(p)); (m.data.adj || []).forEach(x => db.adj.push(x)); (m.data.fin || []).forEach(x => db.fin.push(x)); (m.data.harv || []).forEach(x => db.harv.push(x)); });
   return db;
 }
@@ -10462,7 +10589,7 @@ function paintDrawer(){
   /* the rest of the menu: everything that is not the farm's daily work */
   h += '<span class="dsec">' + esc(t('dv_more')) + '</span>';
   if (ROLE === 'viewer') h += item('go-jr', 'greenhouse', t('jr_nav'), t('jr_nav_sub_v'), ' aria-pressed="' + (UI.tab === 'jr' || UI.tab === 'jrt') + '"') + item('go-fx', 'fx', t('fx_nav'), t('fx_nav_sub'), ' aria-pressed="' + (UI.tab === 'fx') + '"');
-  if (ROLE !== 'worker' && ROLE !== 'viewer') h += item('go-jr', 'greenhouse', t('jr_nav'), t('jr_nav_sub'), ' aria-pressed="' + (UI.tab === 'jr' || UI.tab === 'jrt') + '"') + item('go-map', 'map', t('mp_nav'), t('mp_nav_sub'), ' aria-pressed="' + (UI.tab === 'map' || UI.tab === 'mapl' || UI.tab === 'mapz') + '"') + item('go-fx', 'fx', t('fx_nav'), t('fx_nav_sub'), ' aria-pressed="' + (UI.tab === 'fx') + '"');
+  if (ROLE !== 'worker' && ROLE !== 'viewer') h += item('go-jr', 'greenhouse', t('jr_nav'), t('jr_nav_sub'), ' aria-pressed="' + (UI.tab === 'jr' || UI.tab === 'jrt') + '"') + item('go-notes', 'note', t('nt_nav'), t('nt_nav_sub'), ' aria-pressed="' + (UI.tab === 'notes') + '"') + item('go-map', 'map', t('mp_nav'), t('mp_nav_sub'), ' aria-pressed="' + (UI.tab === 'map' || UI.tab === 'mapl' || UI.tab === 'mapz') + '"') + item('go-fx', 'fx', t('fx_nav'), t('fx_nav_sub'), ' aria-pressed="' + (UI.tab === 'fx') + '"');
   h += item('wx', 'sun', t('wx_title'), '');
   if (ROLE !== 'worker' && ROLE !== 'viewer') h += item('settings', 'gear', t('settings'), '');
   h += '<span class="dsec">' + esc(t('cl_title')) + '</span><div class="dsync"><span class="syncdot s-' + SYNC_STATE + '"></span><span>' + esc(syncLine()) + '</span></div>';
@@ -11064,7 +11191,7 @@ function init(){
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ROLE !== 'local'){ window.MZ_SYNC.last = Date.now(); if (Date.now() >= window.MZ_SYNC.quota) syncNow(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
