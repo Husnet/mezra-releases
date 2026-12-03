@@ -7228,13 +7228,21 @@ function dlcChart(D){
   var x = function(i){ return L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1)); }, y = function(v){ return T + (H - T - B) * (1 - v / max); };
   var s = '<svg class="hs-svg dlc-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(t('dlc_lbl')) + '">';
   for (var g = 0; g <= best.k; g++){ var gv = best.st * g, gy = y(gv); s += '<line class="hs-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '"/><text class="hs-yl" x="' + (L - 6) + '" y="' + (gy + 3.5).toFixed(1) + '">' + esc(hsShort(gv, 'kg')) + '</text>'; }
-  /* month names where a month begins, at most six of them; the year with them when the range has more than one */
+  /* month names where a month begins, at most six; none touching the next one (6 units a letter of the 10px mono
+     font); the year after the first name and where it changes, when the range spans two years */
   var yrs = P[0].slice(0, 4) !== P[n - 1].slice(0, 4), lab = [];
   P.forEach(function(p, i){ if (i && p.slice(0, 7) !== P[i - 1].slice(0, 7)) lab.push(i); });
-  var every = Math.max(1, Math.ceil(lab.length / 6));
-  lab.filter(function(i, j){ return (lab.length - 1 - j) % every === 0; }).forEach(function(i){
-    var p = P[i], tx = NM().mshort[+p.slice(5, 7) - 1] + (yrs ? ' ' + p.slice(2, 4) : '');
-    s += '<text class="hs-xl" x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '"' + (x(i) > W - R - 16 ? ' style="text-anchor:end"' : '') + '>' + esc(tx) + '</text>';
+  var every = Math.max(1, Math.ceil(lab.length / 6)), cw6 = 6, wid = (yrs ? 6 : 3) * cw6, kept = [], nextL = Infinity;
+  lab.filter(function(i, j){ return (lab.length - 1 - j) % every === 0; }).reverse().forEach(function(i){
+    var xi = x(i), an = xi + wid / 2 > W - R ? 'end' : xi - wid / 2 < L - 4 ? 'start' : 'middle';
+    var l = an === 'end' ? xi - wid : an === 'start' ? xi : xi - wid / 2, r = l + wid;
+    if (r + 4 > nextL) return;
+    kept.unshift({ i:i, x:xi, an:an }); nextL = l;
+  });
+  var prevY = '';
+  kept.forEach(function(k, j){
+    var p = P[k.i], yy = p.slice(0, 4), tx = NM().mshort[+p.slice(5, 7) - 1] + (yrs && (!j || yy !== prevY) ? ' ' + p.slice(2, 4) : ''); prevY = yy;
+    s += '<text class="hs-xl" x="' + k.x.toFixed(1) + '" y="' + (H - 8) + '"' + (k.an !== 'middle' ? ' style="text-anchor:' + k.an + '"' : '') + '>' + esc(tx) + '</text>';
   });
   s += '<line class="hs-cross" x1="' + x(pt).toFixed(1) + '" x2="' + x(pt).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/>';
   D.series.forEach(function(se){
@@ -8176,7 +8184,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.89';
+const VERSION = '3.90';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
