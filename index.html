@@ -1549,6 +1549,18 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .webrow{display:flex;align-items:center;gap:8px}
 .webrow code{flex:1;min-width:0;font-size:13px;padding:8px 10px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
 .webcode{font-size:11px!important}
+/* 3.89: Hasat › Dallar, the bunches over time */
+.dlc-card{display:flex;flex-direction:column;gap:10px;padding:12px 12px 10px}
+.dlc-card .seg{margin:0}
+.dlc-when{display:block;font-weight:500;font-size:12px;color:var(--muted);text-align:center}
+.hs-tiph b{display:flex;flex-direction:column;align-items:center}
+.dlc-tr{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:13.5px;padding:3px 0;border-radius:8px}
+.dlc-tr:focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
+.dlc-tr.off{opacity:.45}
+.dlc-tr.off .hs-sw{background:transparent!important;box-shadow:inset 0 0 0 2px var(--faint)}
+.dlc-tot{border-top:1px dashed var(--line2);padding-top:6px;margin-top:2px;font-weight:600}
+.dlc-tot .hs-sw{visibility:hidden}
+.dlc-note{margin:0;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -1838,6 +1850,9 @@ tr:{
   bk_share_code:"Kodu paylaş", bk_or:"ya da", bk_url_l:"Web uygulaması adresi ya da bağlantı metni",
   web_t:"Mezra'yı Chrome'da aç", web_s:"Bilgisayarda: adres, kullanıcı adı ve bağlantı kodu", web_about:"Mezra bilgisayarda Chrome'dan da açılır, her zaman son sürümüyle. “Hesabımla giriş yap”a dokunup aşağıdaki bilgileri ve şifrenizi girin; veriler buluttan gelir.",
   web_addr:"Adres", web_copy:"Kopyala", web_pw:"Şifre: bu hesabın şifresi (bulutu kurarken belirlediğiniz). Şifre burada gösterilmez.", web_send:"Kendime gönder",
+  dlc_t:"Zaman içinde dal sayısı", dlc_r_m6:"6 ay", dlc_r_y1:"1 yıl", dlc_r_all:"Tümü", dlc_lbl:"Seralarda asılı dal sayısı, zamana göre",
+  dlc_today:"bugün", dlc_avg:"{n} günün ortalaması", dlc_tot:"Toplam",
+  dlc_note:"Kayıtlardan hesaplanır: bağlanan dallar eklenir, Hasat'ta kesilen dallar düşülür, sayım sayıyı düzeltir. Her nokta önceki günlerin ortalamasıdır, son nokta bugünkü sayıdır. Bir seranın çizgisini gizlemek ya da göstermek için adına dokunun.",
   dl_tab:"Dallar", dl_title:"Seralardaki dallar", dl_intro:"Her seradaki muz dalı: son sayım + sonradan bağlananlar − Hasat'ta kesilenler. Sayım, o günün kesiminden sonra yapılmış sayılır.",
   dl_no_areas:"Muz serası yok. Ayarlar › Alanlar'da seranın türünü “Muz serası” seçin.", dl_total:"Tüm seralarda, {d} itibarıyla", dl_unit:"dal",
   dl_none:"Henüz sayım yok", dl_line_c:"Sayım {d}: {n}", dl_line_nc:"Sayım yok", dl_line_b:"+{n} bağlandı", dl_line_k:"−{n} kesildi",
@@ -7121,7 +7136,7 @@ function onHAccChange(el){ if (el.id !== 'haBuyer') return false; var S = haStat
    Kept on the Alan itself (synced with the areas): a.dl = [{ id, d, k:'say'|'bag', n, t }] and a.fide (plants).
    Remaining today = last count (Sayım) + bunches tied after it (Bağlandı) − bunches cut in Hasat after it.
    A count is taken as done after that day's cutting: harvests of the count's own day are already in it. */
-var DL_ACTS = ['dl-say', 'dl-bag', 'dl-save', 'dl-open', 'dl-del'];
+var DL_ACTS = ['dl-say', 'dl-bag', 'dl-save', 'dl-open', 'dl-del', 'dlc-r', 'dlc-pt', 'dlc-a'];
 function dlNorm(list){
   return (Array.isArray(list) ? list : []).filter(function(x){ return x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && (x.k === 'say' || x.k === 'bag') && isFinite(+x.n) && +x.n >= 0; })
     .map(function(x){ return { id:String(x.id || uid()).slice(0, 20), d:x.d, k:x.k, n:Math.min(1e6, Math.round(+x.n)), t:+x.t || 0 }; })
@@ -7140,6 +7155,116 @@ function dlState(a){
 /* only banana greenhouses have bunches: kind Muz serası, or any greenhouse that already has counts or bunches cut */
 function dlIsBanana(a){ return a.kind === 'muz' || (a.dl && a.dl.length > 0) || DB.harv.some(function(h){ return h.area === a.id && h.dal > 0; }); }
 function dlFmt(n){ return fmtInt(Math.round(n)); }
+/* ================= 3.89 Hasat › Dallar: the bunches hanging in each greenhouse over time =================
+   A ledger on the same rules as the number on each card (dlState): bunches tied come in on their day, bunches cut (Hasat
+   rows with dal) go out, a count sets the number. On a count's day the cuts and the bags typed before it are in the
+   count, the bags typed after it come on top. Bags dated before a count but typed after it (the ages of the counted
+   bunches) are in the curve from their day on, and the count takes them in. A greenhouse's line starts at its first
+   record and never goes under zero. Each point of the chart is the average of the days of its step (a week's tying and
+   cutting makes no teeth), drawn as a smooth curve through the points; the last point is today's number. */
+function dlLedger(a, to){
+  var dl = a.dl || []; if (!dl.length) return null;
+  var first = dl.reduce(function(m, x){ return !m || x.d < m ? x.d : m; }, '');
+  if (first > to) return null;
+  var ev = dl.map(function(x){ return { d:x.d, o:1, t:+x.t || 0, k:x.k, n:+x.n || 0 }; })
+    .concat(dlCut(a, '').filter(function(h){ return h.d >= first; }).map(function(h){ return { d:h.d, o:0, t:0, k:'cut', n:+h.dal || 0 }; }))
+    .filter(function(e){ return e.d <= to; })
+    .sort(function(x, y){ return x.d < y.d ? -1 : x.d > y.d ? 1 : x.o - y.o || x.t - y.t; });
+  var v = 0, i = 0, out = {};
+  for (var d = first; d <= to; d = addDays(d, 1)){
+    for (; i < ev.length && ev[i].d === d; i++){ var e = ev[i]; v = e.k === 'say' ? e.n : Math.max(0, v + (e.k === 'bag' ? e.n : -e.n)); }
+    out[d] = v;
+  }
+  return { first:first, v:out };
+}
+function dlcUI(){ if (!UI.dlc) UI.dlc = { r:'y1', pt:-1, off:{} }; return UI.dlc; }
+var DLC_R = { m6:{ days:182, step:3 }, y1:{ days:364, step:7 }, all:{ days:0, step:0 } };
+function dlcData(){
+  var S = dlcUI(), to = today();
+  var L = DB.areas.filter(dlIsBanana).map(function(a){ return { a:a, led:dlLedger(a, to), st:dlState(a) }; }).filter(function(x){ return x.led; });
+  if (!L.length) return null;
+  var first = L.reduce(function(m, x){ return !m || x.led.first < m ? x.led.first : m; }, '');
+  var R = DLC_R[S.r] || DLC_R.y1, from = R.days ? addDays(to, -R.days) : first; if (from < first) from = first;
+  var span = diffDays(from, to), step = R.step || Math.max(7, Math.ceil(span / 60)), P = [];
+  for (var d = to; d >= from; d = addDays(d, -step)) P.unshift(d);
+  if (P[0] > from && P.length < 2) P.unshift(from);
+  var series = L.map(function(x){
+    var vals = P.map(function(p, j){
+      if (p < x.led.first) return null;
+      if (j === P.length - 1) return Math.max(0, x.st ? x.st.left : 0);
+      var s = 0, c = 0; for (var k = 0; k < step; k++){ var dd = addDays(p, -k); if (dd < x.led.first) break; s += x.led.v[dd]; c++; }
+      return c ? s / c : null;
+    });
+    return { a:x.a, col:hsCol('area', x.a.id), vals:vals, on:!S.off[x.a.id] };
+  });
+  if (!series.some(function(s){ return s.on; })) series[0].on = true;
+  var pt = S.pt >= 0 && S.pt < P.length ? S.pt : P.length - 1;
+  return { S:S, P:P, step:step, series:series, pt:pt };
+}
+/* a smooth curve through the points that never overshoots them (monotone cubic, Fritsch–Carlson) */
+function dlcSmooth(p){
+  var n = p.length, f = function(v){ return v.toFixed(1); };
+  if (!n) return ''; if (n === 1) return 'M' + f(p[0][0]) + ' ' + f(p[0][1]);
+  var s = [], m = [], i;
+  for (i = 0; i < n - 1; i++) s[i] = (p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]);
+  m[0] = s[0]; m[n - 1] = s[n - 2];
+  for (i = 1; i < n - 1; i++) m[i] = s[i - 1] * s[i] <= 0 ? 0 : (s[i - 1] + s[i]) / 2;
+  for (i = 0; i < n - 1; i++){
+    if (s[i] === 0){ m[i] = 0; m[i + 1] = 0; continue; }
+    var A = m[i] / s[i], B = m[i + 1] / s[i], q = A * A + B * B;
+    if (q > 9){ var tt = 3 / Math.sqrt(q); m[i] = tt * A * s[i]; m[i + 1] = tt * B * s[i]; }
+  }
+  var d = 'M' + f(p[0][0]) + ' ' + f(p[0][1]);
+  for (i = 0; i < n - 1; i++){ var h = (p[i + 1][0] - p[i][0]) / 3; d += 'C' + f(p[i][0] + h) + ' ' + f(p[i][1] + m[i] * h) + ' ' + f(p[i + 1][0] - h) + ' ' + f(p[i + 1][1] - m[i + 1] * h) + ' ' + f(p[i + 1][0]) + ' ' + f(p[i + 1][1]); }
+  return d;
+}
+function dlcChart(D){
+  var W = 360, H = 210, L = 46, R = 12, T = 12, B = 26, P = D.P, n = P.length, pt = D.pt;
+  var all = []; D.series.forEach(function(s){ if (s.on) s.vals.forEach(function(v){ if (v != null) all.push(v); }); });
+  /* 3 to 5 steps of a round size (500, 1 000, 1 500… rather than 625, 1 250…), the least room above the curves */
+  var top = Math.max.apply(null, all.concat([1])) * 1.04, best = null;
+  [4, 5, 3].forEach(function(k){ var r = top / k, e = Math.pow(10, Math.floor(Math.log10(r))), st = e * [1, 2, 2.5, 5, 10].filter(function(q){ return q * e >= r - 1e-9; })[0]; if (!best || k * st < best.max - 1e-9) best = { k:k, st:st, max:k * st }; });
+  var max = best.max;
+  var x = function(i){ return L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1)); }, y = function(v){ return T + (H - T - B) * (1 - v / max); };
+  var s = '<svg class="hs-svg dlc-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(t('dlc_lbl')) + '">';
+  for (var g = 0; g <= best.k; g++){ var gv = best.st * g, gy = y(gv); s += '<line class="hs-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '"/><text class="hs-yl" x="' + (L - 6) + '" y="' + (gy + 3.5).toFixed(1) + '">' + esc(hsShort(gv, 'kg')) + '</text>'; }
+  /* month names where a month begins, at most six of them; the year with them when the range has more than one */
+  var yrs = P[0].slice(0, 4) !== P[n - 1].slice(0, 4), lab = [];
+  P.forEach(function(p, i){ if (i && p.slice(0, 7) !== P[i - 1].slice(0, 7)) lab.push(i); });
+  var every = Math.max(1, Math.ceil(lab.length / 6));
+  lab.filter(function(i, j){ return (lab.length - 1 - j) % every === 0; }).forEach(function(i){
+    var p = P[i], tx = NM().mshort[+p.slice(5, 7) - 1] + (yrs ? ' ' + p.slice(2, 4) : '');
+    s += '<text class="hs-xl" x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '"' + (x(i) > W - R - 16 ? ' style="text-anchor:end"' : '') + '>' + esc(tx) + '</text>';
+  });
+  s += '<line class="hs-cross" x1="' + x(pt).toFixed(1) + '" x2="' + x(pt).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/>';
+  D.series.forEach(function(se){
+    if (!se.on) return;
+    var seg = [], d = '';
+    se.vals.forEach(function(v, i){ if (v == null){ if (seg.length) d += dlcSmooth(seg); seg = []; return; } seg.push([x(i), y(v)]); });
+    if (seg.length) d += dlcSmooth(seg);
+    s += '<path class="hs-line" data-a="' + esc(se.a.id) + '" style="stroke:' + se.col + '" d="' + d + '"/>';
+    var v = se.vals[pt]; if (v != null) s += '<circle class="hs-dot on" style="fill:' + se.col + '" cx="' + x(pt).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="4.5"/>';
+  });
+  var cw = (W - L - R) / Math.max(1, n - 1);
+  P.forEach(function(p, i){ s += '<rect class="hs-hit" data-act="dlc-pt" data-i="' + i + '" x="' + (x(i) - cw / 2).toFixed(1) + '" y="0" width="' + cw.toFixed(1) + '" height="' + H + '"><title>' + esc(fmtDMY(p)) + '</title></rect>'; });
+  return s + '</svg>';
+}
+function dlcTip(D){
+  var n = D.P.length, pt = D.pt, last = pt === n - 1, tot = 0, any = false;
+  var rows = D.series.map(function(se){ var v = se.vals[pt]; if (v != null){ tot += v; any = true; } return { se:se, v:v }; });
+  return '<div class="hs-tip"><div class="hs-tiph"><button class="iconbtn sm" data-act="dlc-pt" data-i="' + Math.max(0, pt - 1) + '" aria-label="' + esc(t('prev')) + '"' + (pt <= 0 ? ' disabled' : '') + '>' + ic('chevL', 'sm') + '</button>'
+    + '<b>' + esc(fmtDMY(D.P[pt])) + '<small class="dlc-when">' + esc(last ? t('dlc_today') : t('dlc_avg', { n:D.step })) + '</small></b>'
+    + '<button class="iconbtn sm" data-act="dlc-pt" data-i="' + Math.min(n - 1, pt + 1) + '" aria-label="' + esc(t('next')) + '"' + (pt >= n - 1 ? ' disabled' : '') + '>' + ic('chevR', 'sm') + '</button></div>'
+    + rows.map(function(x){ return '<button class="hs-tr dlc-tr' + (x.se.on ? '' : ' off') + '" data-act="dlc-a" data-id="' + esc(x.se.a.id) + '" aria-pressed="' + x.se.on + '"><span class="hs-sw" style="background:' + x.se.col + '"></span><span class="nm">' + esc(x.se.a.name) + '</span><span class="v">' + (x.v == null ? '—' : esc(dlFmt(Math.round(x.v)))) + '</span></button>'; }).join('')
+    + (D.series.length > 1 && any ? '<div class="hs-tr dlc-tot"><span class="hs-sw"></span><span class="nm">' + esc(t('dlc_tot')) + '</span><span class="v">' + esc(dlFmt(Math.round(tot))) + '</span></div>' : '') + '</div>';
+}
+function dlcHTML(){
+  var D = dlcData(); if (!D) return '';
+  return '<section class="sec dlc"><div class="sec-h"><h2>' + esc(t('dlc_t')) + '</h2></div><div class="card dlc-card">'
+    + '<div class="seg full" role="group">' + ['m6', 'y1', 'all'].map(function(r){ return '<button data-act="dlc-r" data-v="' + r + '" aria-pressed="' + (D.S.r === r) + '">' + esc(t('dlc_r_' + r)) + '</button>'; }).join('') + '</div>'
+    + dlcChart(D) + dlcTip(D) + '<p class="hint dlc-note">' + esc(t('dlc_note')) + '</p></div></section>';
+}
+
 function viewDal(){
   var h = band({ title:t('dl_title'), back:true, noGear:true }) + '<div class="page">';
   if (!DB.areas.some(dlIsBanana)) return h + emptyCard(t('dl_title'), t('dl_no_areas'), '', 'banana') + '</div>';
@@ -7147,6 +7272,7 @@ function viewDal(){
   DB.areas.forEach(function(a){ var s = dlState(a); if (s){ tot += s.left; any = true; } });
   h += '<p class="hint" style="margin-top:0">' + esc(t('dl_intro')) + '</p>' + (isV() ? '' : '<button class="btn block dlai" data-act="dl-ai">' + ic('spark', 'sm') + esc(t('dl_ai')) + '</button>');
   if (any) h += '<div class="dltot"><small>' + esc(t('dl_total', { d:fmtDMY(today()) })) + '</small><b>' + esc(dlFmt(tot)) + ' <span>' + esc(t('dl_unit')) + '</span></b></div>';
+  if (any) h += dlcHTML();
   var noArea = DB.harv.filter(function(x){ return !x.area && x.dal > 0; }).reduce(function(s, x){ return s + x.dal; }, 0);
   h += areaBlocks().map(function(b){
     var L = b.areas.filter(dlIsBanana); if (!L.length) return '';
@@ -7209,6 +7335,9 @@ function onDalClick(a, act, id, sh, st){
     case 'dl-bag': openDalForm(id, 'bag'); return true;
     case 'dl-save': if (sh && st) dlSave(sh, st); return true;
     case 'dl-open': UI.dlOpen = UI.dlOpen === id ? '' : id; render(); return true;
+    case 'dlc-r': { var CS = dlcUI(); CS.r = a.dataset.v; CS.pt = -1; render(); return true; }
+    case 'dlc-pt': dlcUI().pt = +a.dataset.i; render(); return true;
+    case 'dlc-a': { var CA = dlcUI(), shown = dlcData().series.filter(function(x){ return x.on; }).length; if (!CA.off[id] && shown <= 1) return true; if (CA.off[id]) delete CA.off[id]; else CA.off[id] = 1; render(); return true; }
     case 'dl-del': { var ar = areaById(id); if (ar && armed(a)){ snap(); ar.dl = (ar.dl || []).filter(function(x){ return x.id !== a.dataset.v; }); commit(); toast(t('dl_deleted'), true); } return true; }
   }
   return false;
@@ -8047,7 +8176,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.88';
+const VERSION = '3.89';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -10903,7 +11032,7 @@ function init(){
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ROLE !== 'local'){ window.MZ_SYNC.last = Date.now(); if (Date.now() >= window.MZ_SYNC.quota) syncNow(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
