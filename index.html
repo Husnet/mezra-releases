@@ -1571,6 +1571,8 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .ntd small{font-size:11.5px;color:var(--muted);margin-top:3px}
 .ntx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.45;text-align:left;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
 .ntta{min-height:180px;resize:vertical;font:inherit;line-height:1.45}
+.rstamp{margin:10px 0 0;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+.dlrow .rst{display:block;font-size:11px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -1871,6 +1873,8 @@ tr:{
   nt_search:"Notlarda ara", nt_none_q:"Bu aramaya uyan not yok.",
   nt_err_tx:"Notu yazın.", nt_err_d:"Geçerli bir tarih seçin.", nt_saved:"Not kaydedildi", nt_deleted:"Not silindi",
   adv_tl_notes:"Notlar okunuyor",
+  rec_t:"Girildi: {d}", rec_u:"Değiştirildi: {d}", rec_nostamp:"Giriş tarihi kayıtlı değil (3.93’ten önce girilmiş kayıt).",
+  cl_merged:"Başka bir cihazın kayıtları birleştirildi",
   dl_tab:"Dallar", dl_title:"Seralardaki dallar", dl_intro:"Her seradaki muz dalı: son sayım + sonradan bağlananlar − Hasat'ta kesilenler. Sayım, o günün kesiminden sonra yapılmış sayılır.",
   dl_no_areas:"Muz serası yok. Ayarlar › Alanlar'da seranın türünü “Muz serası” seçin.", dl_total:"Tüm seralarda, {d} itibarıyla", dl_unit:"dal",
   dl_none:"Henüz sayım yok", dl_line_c:"Sayım {d}: {n}", dl_line_nc:"Sayım yok", dl_line_b:"+{n} bağlandı", dl_line_k:"−{n} kesildi",
@@ -2299,9 +2303,16 @@ const Fire = (function(){
     const j = await http(base() + (parent ? '/' + parent : '') + ':runQuery', { method:'POST', headers:Object.assign({ 'Content-Type':'application/json' }, await auth()), body:JSON.stringify({ structuredQuery:sq }) });
     return (Array.isArray(j) ? j : []).filter(r => r && r.document).map(r => ({ id:r.document.name.split('/').pop(), data:fromF(r.document.fields) }));
   }
+  /* several documents in one request; a missing one comes back null */
+  async function batchGet(paths){
+    if (!paths.length) return [];
+    const j = await http(base() + ':batchGet', { method:'POST', headers:Object.assign({ 'Content-Type':'application/json' }, await auth()), body:JSON.stringify({ documents:paths.map(p => root() + '/' + p) }) });
+    const m = {}; (Array.isArray(j) ? j : []).forEach(r => { if (r && r.found) m[r.found.name.slice(root().length + 1)] = fromF(r.found.fields); });
+    return paths.map(p => m[p] || null);
+  }
   return {
     get config(){ return cfg; }, get session(){ return ses; }, parseConfig, parseInvite, inviteCode, setConfig,
-    signIn, signUp, createUser, signOut, token, get, list, query, commit, toV, fromV
+    signIn, signUp, createUser, signOut, token, get, list, query, commit, batchGet, toV, fromV
   };
 })();
 
@@ -2458,13 +2469,13 @@ function hvMoney(kgS, prS, totS, mode){
 function normBooks(d, out, aids){
   out.fin = (Array.isArray(d.fin) ? d.fin : []).filter(function(x){ return x && validDate(x.d) && num(x.a, 0) > 0; }).map(function(x){
     var k = x.k === 'inc' ? 'inc' : 'exp', cats = bkCats(k).map(function(c){ return c[0]; });
-    var o = { id:String(x.id || uid()), k:k, cat:cats.indexOf(x.cat) >= 0 ? x.cat : 'diger', d:x.d, a:round2(num(x.a, 0)), n:String(x.n || '').slice(0, 80), area:aids.has(x.area) ? x.area : '', prod:k === 'inc' ? String(x.prod || '').trim().slice(0, 30) : '', br:k === 'exp' ? String(x.br || '').trim().slice(0, 30) : '', pm:PMS.indexOf(x.pm) >= 0 ? x.pm : '', sample:!!x.sample };
+    var o = Object.assign({ id:String(x.id || uid()), k:k, cat:cats.indexOf(x.cat) >= 0 ? x.cat : 'diger', d:x.d, a:round2(num(x.a, 0)), n:String(x.n || '').slice(0, 80), area:aids.has(x.area) ? x.area : '', prod:k === 'inc' ? String(x.prod || '').trim().slice(0, 30) : '', br:k === 'exp' ? String(x.br || '').trim().slice(0, 30) : '', pm:PMS.indexOf(x.pm) >= 0 ? x.pm : '', sample:!!x.sample }, stampOf(x));
     if (x.who) o.who = String(x.who).slice(0, 60);   /* a Puantaj payment in the Baba hesabı copy: whose wage it was */
     return o;
   });
   out.harv = (Array.isArray(d.harv) ? d.harv : []).filter(function(x){ return x && validDate(x.d) && (num(x.kg, 0) > 0 || num(x.dal, 0) >= 1) && String(x.prod || '').trim(); }).map(function(x){
-    return { id:String(x.id || uid()), d:x.d, prod:String(x.prod).trim().slice(0, 30), area:aids.has(x.area) ? x.area : '', kg:Math.max(0, round2(num(x.kg, 0))), price:Math.max(0, round4(num(x.price, 0))), tot:Math.max(0, round2(num(x.tot, 0))), n:String(x.n || '').slice(0, 80), pm:PMS.indexOf(x.pm) >= 0 ? x.pm : '', sample:!!x.sample,
-      q:HQ.indexOf(x.q) >= 0 ? x.q : '', bt:BT.indexOf(x.bt) >= 0 ? x.bt : '', dal:Math.max(0, Math.min(1e6, Math.round(num(x.dal, 0)))), bid:String(x.bid || '').slice(0, 20) };
+    return Object.assign({ id:String(x.id || uid()), d:x.d, prod:String(x.prod).trim().slice(0, 30), area:aids.has(x.area) ? x.area : '', kg:Math.max(0, round2(num(x.kg, 0))), price:Math.max(0, round4(num(x.price, 0))), tot:Math.max(0, round2(num(x.tot, 0))), n:String(x.n || '').slice(0, 80), pm:PMS.indexOf(x.pm) >= 0 ? x.pm : '', sample:!!x.sample,
+      q:HQ.indexOf(x.q) >= 0 ? x.q : '', bt:BT.indexOf(x.bt) >= 0 ? x.bt : '', dal:Math.max(0, Math.min(1e6, Math.round(num(x.dal, 0)))), bid:String(x.bid || '').slice(0, 20) }, stampOf(x));
   });
   var hd = d.noteHide && typeof d.noteHide === 'object' ? d.noteHide : {};
   out.noteHide = {}; ['inc', 'exp', 'hv'].forEach(function(k){ out.noteHide[k] = (Array.isArray(hd[k]) ? hd[k] : []).map(String).slice(0, 200); });
@@ -2731,7 +2742,7 @@ function openFinEntry(x, k, draft){
   var st = isNew ? { k:k || 'exp', cat:'', a:'', d:inRange(td, r) ? td : r[1], n:'', prod:'', pm:lastPm(DB.fin.filter(function(z){ return z.k === (k || 'exp'); })) || 'nakit', area:B.area && B.area.slice(0, 2) !== 'g:' ? B.area : '' } : Object.assign({}, x, { a:fmtN(x.a) });
   st.isNew = isNew; if (isDraft) st.draft = draft;
   if (!st.cat) st.cat = st.k === 'inc' ? 'satis' : 'mazot';
-  openSheet({ state:st, render:function(){ return { title:t(isDraft ? 'ai_edit_row' : isNew ? 'bk_new' : 'bk_edit'), body:finForm(st),
+  openSheet({ state:st, render:function(){ return { title:t(isDraft ? 'ai_edit_row' : isNew ? 'bk_new' : 'bk_edit'), body:finForm(st) + stampLine(isNew || isDraft ? null : x),
     foot:(isNew || isDraft ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="fin-del" data-id="' + x.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="fin-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }; } });
 }
 function finForm(st){
@@ -2892,7 +2903,7 @@ function openHarvEntry(x, draft){
   st.isNew = isNew && !isDraft; st.autoP = isNew ? st.price : null; if (isDraft) st.draft = draft;
   /* a new banana harvest is entered by grade: Grant, Yerli, 2'nci (+ bunches cut) */
   st.canSplit = isNew && !isDraft; st.split = st.canSplit && isMuz(prod0); st.rows = hvRows(prod0);
-  openSheet({ state:st, render:function(){ return { title:t(isDraft ? 'ai_edit_row' : isNew ? 'hv_new' : 'hv_edit'), body:harvForm(st),
+  openSheet({ state:st, render:function(){ return { title:t(isDraft ? 'ai_edit_row' : isNew ? 'hv_new' : 'hv_edit'), body:harvForm(st) + stampLine(isNew || isDraft ? null : x),
     foot:(isNew || isDraft ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="hv-del" data-id="' + x.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="hv-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }; } });
 }
 function harvForm(st){
@@ -6033,9 +6044,9 @@ var DEBT_KINDS = ['esnaf', 'sahsi'];
 var DEBT_ACTS = ['dt-new', 'dt-edit', 'dt-k', 'dt-kf', 'dt-who', 'dt-nodue', 'dt-due', 'dt-save', 'dt-del', 'dt-pay', 'dt-payall', 'dt-pdel', 'dt-paid', 'dt-pdate'];
 function normDebts(list){
   return (Array.isArray(list) ? list : []).filter(function(x){ return x && String(x.who || '').trim() && num(x.a, 0) > 0; }).map(function(x){
-    return { id:String(x.id || uid()), kind:DEBT_KINDS.indexOf(x.kind) >= 0 ? x.kind : 'esnaf', who:String(x.who).trim().slice(0, 50), a:round2(num(x.a, 0)),
+    return Object.assign({ id:String(x.id || uid()), kind:DEBT_KINDS.indexOf(x.kind) >= 0 ? x.kind : 'esnaf', who:String(x.who).trim().slice(0, 50), a:round2(num(x.a, 0)),
       due:validDate(x.due || '') ? x.due : '', d:validDate(x.d || '') ? x.d : today(), n:String(x.n || '').slice(0, 120),
-      pays:(Array.isArray(x.pays) ? x.pays : []).filter(function(p){ return p && validDate(p.d) && num(p.a, 0) > 0; }).map(function(p){ return { id:String(p.id || uid()), d:p.d, a:round2(num(p.a, 0)) }; }) };
+      pays:(Array.isArray(x.pays) ? x.pays : []).filter(function(p){ return p && validDate(p.d) && num(p.a, 0) > 0; }).map(function(p){ return Object.assign({ id:String(p.id || uid()), d:p.d, a:round2(num(p.a, 0)) }, stampOf(p)); }) }, stampOf(x));
   });
 }
 function debtPaid(x){ return round2(x.pays.reduce(function(s, p){ return s + p.a; }, 0)); }
@@ -6073,7 +6084,7 @@ function debtRow(x){
 function openDebt(x, kind){
   var isNew = !x, st = isNew ? { kind:kind || dtUI().kind || 'esnaf', who:'', a:'', due:'', nodue:false, n:'', pa:'', pd:today() } : Object.assign({}, x, { a:fmtN(x.a), nodue:!x.due, pa:'', pd:today() });
   st.isNew = isNew; if (!isNew && !st.due) st.nodue = true;
-  openSheet({ state:st, render:function(){ return { title:t(isNew ? 'dt_new' : 'dt_edit'), body:debtForm(st),
+  openSheet({ state:st, render:function(){ return { title:t(isNew ? 'dt_new' : 'dt_edit'), body:debtForm(st) + stampLine(isNew ? null : x),
     foot:(isNew ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="dt-del" data-id="' + x.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="dt-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }; } });
 }
 function debtForm(st){
@@ -6182,7 +6193,7 @@ function jrWrites(F, docs, S){
   return w;
 }
 /* journal changes made on this phone that the cloud has not got yet */
-function jrPending(){ return jrWrites('x', jrDocs(DB), SYNCED || {}).length > 0; }
+function jrPending(){ var S = SYNCED || {}, L = jrDocs(DB), m; for (m in L) if (J(L[m]) !== (S.jm || {})[m]) return true; for (m in S.jm || {}) if (!L[m] && S.jm[m] !== J({ e:[] })) return true; return false; }
 /* read the cloud copy; null when the rules refuse it (not deployed yet) */
 async function jrList(F){
   try {
@@ -6440,7 +6451,7 @@ function jrOpenEntry(x, o){
     : { id:x.id, d:x.d, dset:true, areas:x.areas.slice(), k:x.k.slice(), st:x.st, n:x.n, ph:x.ph.map(function(p){ return Object.assign({}, p); }), add:[] };
   st.isNew = isNew;
   return openSheet({ cls:'jr-sheet', state:st,
-    render:function(){ return { title:t(isNew ? 'jr_new' : 'jr_edit'), body:jrForm(st),
+    render:function(){ return { title:t(isNew ? 'jr_new' : 'jr_edit'), body:jrForm(st) + stampLine(isNew ? null : x),
       foot:(isNew ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="jr-del" data-id="' + esc(st.id) + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>')
         + '<button class="btn primary" data-act="jr-save"' + (JR_ADDING ? ' disabled' : '') + '>' + ic('check', 'sm') + esc(t('save')) + '</button>' }; },
     onClose:function(sh){ var s = sh.state; if (!s.saved) s.add.forEach(function(p){ delete JRNEW[p.id]; JDB.del('f:' + p.id).catch(function(){}); JDB.del('t:' + p.id).catch(function(){}); }); } });
@@ -7166,7 +7177,7 @@ function onHAccChange(el){ if (el.id !== 'haBuyer') return false; var S = haStat
 var DL_ACTS = ['dl-say', 'dl-bag', 'dl-save', 'dl-open', 'dl-del', 'dlc-r', 'dlc-pt', 'dlc-a'];
 function dlNorm(list){
   return (Array.isArray(list) ? list : []).filter(function(x){ return x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && (x.k === 'say' || x.k === 'bag') && isFinite(+x.n) && +x.n >= 0; })
-    .map(function(x){ return { id:String(x.id || uid()).slice(0, 20), d:x.d, k:x.k, n:Math.min(1e6, Math.round(+x.n)), t:+x.t || 0 }; })
+    .map(function(x){ return Object.assign({ id:String(x.id || uid()).slice(0, 20), d:x.d, k:x.k, n:Math.min(1e6, Math.round(+x.n)), t:+x.t || 0 }, +x.u > 0 ? { u:Math.round(+x.u) } : {}); })
     .sort(function(a, b){ return a.d < b.d ? -1 : a.d > b.d ? 1 : a.t - b.t; }).slice(-300);
 }
 function dlCut(a, after){ return DB.harv.filter(function(h){ return h.area === a.id && h.dal > 0 && (!after || h.d > after); }); }
@@ -7366,7 +7377,7 @@ function openNoteForm(id){
   openSheet({ state:{ id:x ? x.id : '' }, render:function(){
     var b = '<div class="field"><label for="ntDate">' + esc(t('nt_date')) + '</label><input class="inp" type="date" id="ntDate" value="' + (x ? x.d : today()) + '"></div>'
       + '<div class="field"><label for="ntTx">' + esc(t('nt_text')) + '</label><textarea class="inp ntta" id="ntTx" rows="8" maxlength="' + NT_MAX + '" placeholder="' + esc(t('nt_ph')) + '">' + esc(x ? x.tx : '') + '</textarea></div>'
-      + '<p class="hint">' + esc(t('nt_ai_hint')) + '</p><p class="err" id="ntErr" hidden></p>';
+      + (x ? stampLine(x) : '') + '<p class="hint">' + esc(t('nt_ai_hint')) + '</p><p class="err" id="ntErr" hidden></p>';
     return { title:t(x ? 'nt_edit_t' : 'nt_add_t'), body:b,
       foot:(x ? '<button class="btn danger" data-act="nt-del" data-id="' + esc(x.id) + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>' : '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>')
         + '<span class="spacer"></span><button class="btn primary" data-act="nt-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' };
@@ -7452,7 +7463,7 @@ function dlHistory(a){
   if (!ev.length) return '<p class="hint">' + esc(t('dl_hist_none')) + '</p>';
   return '<div class="dlhist">' + ev.map(function(e){
     var lab = e.k === 'say' ? t('dl_h_say') : e.k === 'bag' ? t('dl_h_bag') : t('dl_h_cut'), val = e.k === 'say' ? '= ' + dlFmt(e.n) : (e.k === 'bag' ? '+' : '−') + dlFmt(e.n);
-    return '<div class="dlrow ' + e.k + '"><span class="had">' + esc(fmtDMY(e.d)) + '</span><span class="grow">' + esc(lab) + (e.k !== 'cut' ? '<small class="dlwin">' + esc(t('fc_row_win', { s:(function(w){ return fcSpan(e.k === 'say' ? addDays(e.d, 1) : w.a, w.b); })(e.k === 'say' ? fcWin(e.d, fcEffFac(a)) : fcBagSpan(e.d, fcEffFac(a))) })) + '</small>' : '') + '</span><b>' + esc(val) + '</b>' + (e.id ? '<button class="iconbtn sm" data-act="dl-del" data-id="' + a.id + '" data-v="' + esc(e.id) + '" aria-label="' + esc(t('del')) + '">' + ic('trash', 'sm') + '</button>' : '<span class="dlsp"></span>') + '</div>';
+    return '<div class="dlrow ' + e.k + '"><span class="had">' + esc(fmtDMY(e.d)) + '</span><span class="grow">' + esc(lab) + (e.k !== 'cut' ? '<small class="dlwin">' + esc(t('fc_row_win', { s:(function(w){ return fcSpan(e.k === 'say' ? addDays(e.d, 1) : w.a, w.b); })(e.k === 'say' ? fcWin(e.d, fcEffFac(a)) : fcBagSpan(e.d, fcEffFac(a))) })) + '</small>' : '') + (e.t > 1e12 ? '<small class="rst">' + esc(t('rec_t', { d:fmtStamp(e.t) })) + '</small>' : '') + '</span><b>' + esc(val) + '</b>' + (e.id ? '<button class="iconbtn sm" data-act="dl-del" data-id="' + a.id + '" data-v="' + esc(e.id) + '" aria-label="' + esc(t('del')) + '">' + ic('trash', 'sm') + '</button>' : '<span class="dlsp"></span>') + '</div>';
   }).join('') + '</div>';
 }
 function openDalForm(aid, kind){
@@ -8192,7 +8203,7 @@ function bkClick(act, a, sh){
       bkPost({ action:'get', id:st.pick }).then(function(j){
         var d = parseBackup(j.data);
         if (!d){ toast(t('bad_backup')); return; }
-        snap(); d.settings.started = true; DB = d; closeAllSheets(); commit(); toast(t('restored', { s:DB.staff.length, t:DB.tasks.length }), true);
+        snap(); d.settings.started = true; DB = d; stampBase(); closeAllSheets(); commit(); toast(t('restored', { s:DB.staff.length, t:DB.tasks.length }), true);
       }).catch(function(e){ toast(t(String(e && e.message) === 'token' ? 'bk_e_token' : 'bk_e_net')); });
       return true;
     case 'bk-off': if (armed(a)){ bkPut({}); closeAllSheets(); render(); toast(t('bk_removed'), true); } return true;
@@ -8334,7 +8345,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.92';
+const VERSION = '3.93';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -8472,21 +8483,21 @@ function normalizeDB(d){
   S.dayHours = clamp(num(S.dayHours, 8), 1, 16); S.lat = num(S.lat, 36.075); S.lon = num(S.lon, 32.836);
   if (!['auto','light','dark'].includes(S.theme)) S.theme = 'auto';
   S.farm = String(S.farm || '').slice(0, 40); S.currency = String(S.currency || 'TL').slice(0, 5) || 'TL'; S.usdFix = Math.max(0, num(S.usdFix, 0)); S.eurFix = Math.max(0, num(S.eurFix, 0));
-  out.teams = (Array.isArray(d.teams) ? d.teams : []).filter(x => x && x.id && x.name).map(x => ({ id:String(x.id), name:String(x.name).slice(0, 40),
-    color:/^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : TEAM_COLORS[0], note:String(x.note || ''), sample:!!x.sample }));
+  out.teams = (Array.isArray(d.teams) ? d.teams : []).filter(x => x && x.id && x.name).map(x => Object.assign({ id:String(x.id), name:String(x.name).slice(0, 40),
+    color:/^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : TEAM_COLORS[0], note:String(x.note || ''), sample:!!x.sample }, stampOf(x)));
   const tids = new Set(out.teams.map(x => x.id));
-  out.staff = d.staff.filter(s => s && s.id && s.name).map(s => ({
+  out.staff = d.staff.filter(s => s && s.id && s.name).map(s => Object.assign({
     id:String(s.id), name:String(s.name).slice(0, 40), role:String(s.role || '').slice(0, 40), phone:String(s.phone || '').slice(0, 24),
     color:Math.abs(parseInt(s.color, 10) || 0) % AVN, hours:clamp(num(s.hours, S.dayHours), 1, 16), active:s.active !== false, note:String(s.note || ''),
     team:tids.has(s.team) ? s.team : '', kind:KINDS.includes(s.kind) ? s.kind : 'daily', wage:Math.max(0, round2(num(s.wage, 0))), sample:!!s.sample,
     sal:normSal(s.sal), until:/^\d{4}-\d{2}$/.test(s.until || '') ? s.until : '',
-    leaves:Array.isArray(s.leaves) ? s.leaves.filter(l => l && validDate(l.from) && validDate(l.to)).map(l => ({ id:String(l.id || uid()), from:l.from, to:l.to < l.from ? l.from : l.to, kind:LEAVE_KINDS.includes(l.kind) ? l.kind : 'diger', note:String(l.note || '') })) : []
-  }));
+    leaves:Array.isArray(s.leaves) ? s.leaves.filter(l => l && validDate(l.from) && validDate(l.to)).map(l => Object.assign({ id:String(l.id || uid()), from:l.from, to:l.to < l.from ? l.from : l.to, kind:LEAVE_KINDS.includes(l.kind) ? l.kind : 'diger', note:String(l.note || '') }, stampOf(l))) : []
+  }, stampOf(s)));
   out.areas = (Array.isArray(d.areas) ? d.areas : []).filter(a => a && a.id && a.name).map(a => Object.assign({
     id:String(a.id), name:String(a.name).slice(0, 40), kind:AREA_KINDS.some(k => k[0] === a.kind) ? a.kind : 'diger',
-    size:(a.size === '' || a.size == null || !isFinite(num(a.size, NaN))) ? '' : num(a.size, ''), note:String(a.note || ''), grp:String(a.grp || '').trim().slice(0, 30), sample:!!a.sample }, mpGeoNorm(a.geo).length ? { geo:mpGeoNorm(a.geo) } : {}, dlNorm(a.dl).length ? { dl:dlNorm(a.dl) } : {}, +a.fide > 0 ? { fide:Math.min(1e6, Math.round(+a.fide)) } : {}, +a.fcf >= 0.5 && +a.fcf <= 2 && +a.fcf !== 1 ? { fcf:Math.round(+a.fcf * 100) / 100 } : {}, +a.fcs >= 0.5 && +a.fcs <= 2 && +a.fcs !== 1 ? { fcs:Math.round(+a.fcs * 100) / 100 } : {}, +a.fcw >= 0.5 && +a.fcw <= 2 && +a.fcw !== 1 ? { fcw:Math.round(+a.fcw * 100) / 100 } : {}));
+    size:(a.size === '' || a.size == null || !isFinite(num(a.size, NaN))) ? '' : num(a.size, ''), note:String(a.note || ''), grp:String(a.grp || '').trim().slice(0, 30), sample:!!a.sample }, mpGeoNorm(a.geo).length ? { geo:mpGeoNorm(a.geo) } : {}, dlNorm(a.dl).length ? { dl:dlNorm(a.dl) } : {}, +a.fide > 0 ? { fide:Math.min(1e6, Math.round(+a.fide)) } : {}, +a.fcf >= 0.5 && +a.fcf <= 2 && +a.fcf !== 1 ? { fcf:Math.round(+a.fcf * 100) / 100 } : {}, +a.fcs >= 0.5 && +a.fcs <= 2 && +a.fcs !== 1 ? { fcs:Math.round(+a.fcs * 100) / 100 } : {}, +a.fcw >= 0.5 && +a.fcw <= 2 && +a.fcw !== 1 ? { fcw:Math.round(+a.fcw * 100) / 100 } : {}, stampOf(a)));
   const sids = new Set(out.staff.map(s => s.id)), aids = new Set(out.areas.map(a => a.id));
-  out.tasks = d.tasks.filter(x => x && x.id && validDate(x.date)).map(x => ({
+  out.tasks = d.tasks.filter(x => x && x.id && validDate(x.date)).map(x => Object.assign({
     id:String(x.id), title:String(x.title || '').slice(0, 80) || '—', cat:CAT_IDS.includes(x.cat) ? x.cat : 'diger', areas:(Array.isArray(x.areas) ? x.areas : [x.area]).map(String).filter((id, i, a) => aids.has(id) && a.indexOf(id) === i),
     date:x.date, days:clamp(parseInt(x.days, 10) || 1, 1, 60), time:/^\d{2}:\d{2}$/.test(x.time || '') ? x.time : '', hours:clamp(num(x.hours, 0), 0, 24),
     staff:(Array.isArray(x.staff) ? x.staff : []).map(String).filter((id, i, a) => sids.has(id) && a.indexOf(id) === i),
@@ -8494,13 +8505,13 @@ function normalizeDB(d){
     series:x.series ? String(x.series) : '', doneAt:x.doneAt || '', sample:!!x.sample,
     photos:Array.isArray(x.photos) ? x.photos.filter(p => typeof p === 'string').slice(0, 30) : [],
     sched:x.sched === 'pool' || x.sched === 'due' ? x.sched : 'date', due:x.sched === 'due' && validDate(x.due) ? x.due : '', team:x.team && x.sched && x.sched !== 'date' ? String(x.team) : '',
-    claimed:validDate(x.claimed) ? x.claimed : '' }));
+    claimed:validDate(x.claimed) ? x.claimed : '' }, stampOf(x)));
   out.tasks.forEach(x => { x.area = x.areas[0] || ''; });
   if (d.att && typeof d.att === 'object') for (const day in d.att){
     if (!validDate(day) || !d.att[day] || typeof d.att[day] !== 'object') continue;
     for (const sid in d.att[day]){
       const r = d.att[day][sid]; if (!sids.has(sid) || !r) continue;
-      const rec = { f:clamp(round2(num(r.f, 0)), 0, 3), h:r.h ? clamp(num(r.h, 0), 0, 24) : 0, w:Math.max(0, num(r.w, 0)) };
+      const rec = Object.assign({ f:clamp(round2(num(r.f, 0)), 0, 3), h:r.h ? clamp(num(r.h, 0), 0, 24) : 0, w:Math.max(0, num(r.w, 0)) }, stampOf(r));
       if (rec.f > 0 && num(r.b, 0) > 0){ rec.b = round2(num(r.b, 0)); if (r.bn) rec.bn = String(r.bn).slice(0, 40); }
       if (r.sample) rec.sample = true;
       if (r.auto) rec.auto = 1;
@@ -8508,9 +8519,9 @@ function normalizeDB(d){
     }
   }
   out.pays = (Array.isArray(d.pays) ? d.pays : []).filter(p => p && sids.has(String(p.s)) && validDate(p.d) && num(p.a, 0) > 0)
-    .map(p => ({ id:String(p.id || uid()), s:String(p.s), d:p.d, a:round2(num(p.a, 0)), n:String(p.n || '').slice(0, 60), pm:PMS.indexOf(p.pm) >= 0 ? p.pm : '', br:typeof p.br === 'string' ? p.br.trim().slice(0, 40) : '', sample:!!p.sample }));
+    .map(p => Object.assign({ id:String(p.id || uid()), s:String(p.s), d:p.d, a:round2(num(p.a, 0)), n:String(p.n || '').slice(0, 60), pm:PMS.indexOf(p.pm) >= 0 ? p.pm : '', br:typeof p.br === 'string' ? p.br.trim().slice(0, 40) : '', sample:!!p.sample }, stampOf(p)));
   out.adj = (Array.isArray(d.adj) ? d.adj : []).filter(x => x && sids.has(String(x.s)) && validDate(x.d) && num(x.a, 0) > 0)
-    .map(x => ({ id:String(x.id || uid()), s:String(x.s), d:x.d, k:x.k === 'ded' ? 'ded' : 'bonus', a:round2(num(x.a, 0)), n:String(x.n || '').slice(0, 60), sample:!!x.sample }));
+    .map(x => Object.assign({ id:String(x.id || uid()), s:String(x.s), d:x.d, k:x.k === 'ded' ? 'ded' : 'bonus', a:round2(num(x.a, 0)), n:String(x.n || '').slice(0, 60), sample:!!x.sample }, stampOf(x)));
   normBooks(d, out, aids);
   out.debts = normDebts(d.debts);
   out.jr = normJr(d.jr);
@@ -8521,6 +8532,7 @@ function load(){
   let d = null;
   try { const s = localStorage.getItem(KEY); if (s) d = JSON.parse(s); } catch (e) {}
   DB = normalizeDB(d) || emptyDB();
+  stampBase();
   let u = {};
   try { u = JSON.parse(localStorage.getItem(UIKEY) || '{}') || {}; } catch (e) {}
   const td = today();
@@ -8534,7 +8546,7 @@ function load(){
 function saveLocal(){ try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast(t('storage_fail')); } }
 /* every change by the owner is also queued for the cloud */
 function autoAttRun(){ if (autoAtt()){ saveLocal(); if (ROLE === 'admin') schedulePush(); } }
-function save(){ autoAtt(); saveLocal(); if (ROLE === 'admin') schedulePush(); else REV++; }
+function save(){ autoAtt(); stampDB(); saveLocal(); if (ROLE === 'admin') schedulePush(); else REV++; }
 function saveUI(){ try { localStorage.setItem(UIKEY, JSON.stringify({ tab:PAGE_TABS.indexOf(UI.tab) >= 0 ? UI.prevTab : UI.tab, planMode:UI.planMode, area:UI.area, team:UI.team, tf:UI.tf, lastCat:UI.lastCat, pzMode:UI.pz.mode })); } catch (e) {} }
 function snap(){ undoSnap = JSON.stringify(DB); }
 function undo(){ if (!undoSnap) return; try { const d = normalizeDB(JSON.parse(undoSnap)); if (d) DB = d; } catch (e) {} undoSnap = null; closeAllSheets(); commit(); hideToast(); }
@@ -9555,7 +9567,7 @@ function taskDetail(x){
     + '<button class="iconbtn bordered" data-act="t-share" data-id="' + x.id + '" aria-label="' + esc(t('share')) + '" title="' + esc(t('share')) + '">' + ic('share') + '</button>'
     + '<button class="iconbtn bordered" data-act="t-dup" data-id="' + x.id + '" aria-label="' + esc(t('duplicate')) + '" title="' + esc(t('duplicate')) + '">' + ic('copy') + '</button>'
     + '<span class="spacer"></span><button class="btn primary" data-act="edit-task" data-id="' + x.id + '">' + ic('edit', 'sm') + esc(t('edit')) + '</button>';
-  return { title:catName(x.cat), body:b, foot };
+  return { title:catName(x.cat), body:b + stampLine(x), foot };
 }
 
 /* ----- task editor ----- */
@@ -9749,7 +9761,7 @@ function openStaffEditor(s, from){
   const last = st.sal.length ? st.sal[st.sal.length - 1] : null, m = isNew ? 0 : curSalary(s);
   st.salAmt = m ? fmtN(m) : ''; st.salOrig = st.salAmt; st.salFrom = last ? last.from : cur; st.salFromOrig = st.salFrom; st.salTouched = false;
   st.isNew = isNew; st.from = from || '';
-  openSheet({ state:st, render:() => ({ title:t(isNew ? 'staff_new' : 'staff_edit'), body:staffForm(st), foot:(isNew ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="staff-del" data-id="' + s.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="staff-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }),
+  openSheet({ state:st, render:() => ({ title:t(isNew ? 'staff_new' : 'staff_edit'), body:staffForm(st) + stampLine(isNew ? null : s), foot:(isNew ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="staff-del" data-id="' + s.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="staff-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }),
     onData:sh => { const n = $('#sfTeams', sh.el); if (n) n.innerHTML = sfTeams(sh.state); } });
 }
 function sfTeams(st){ return qchip('sf-team', '', esc(t('no_team')), !st.team) + DB.teams.map(tm => qchip('sf-team', tm.id, '<span class="dot" style="--tc:' + tm.color + '"></span>' + esc(tm.name), st.team === tm.id)).join('') + '<button class="chip" type="button" data-act="new-team" data-from="sf">' + ic('plus') + esc(t('add_team')) + '</button>'; }
@@ -9805,7 +9817,7 @@ function openAreaEditor(a, from){
       + '<div class="field"><label for="afGrp">' + esc(t('f_area_grp')) + '</label><input class="inp" id="afGrp" value="' + esc(st.grp || '') + '" placeholder="' + esc(t('area_grp_ph')) + '" maxlength="30" autocomplete="off"><div class="chips wrap" id="afGrps" style="margin-top:8px">' + afGrps(st) + '</div><p class="hint">' + esc(t('area_grp_hint')) + '</p></div>'
       + '<div class="field"><label for="afSize">' + esc(t('f_size')) + '</label><input class="inp" id="afSize" inputmode="decimal" value="' + (st.size === '' ? '' : esc(fmtN(st.size))) + '" autocomplete="off"></div>'
       + '<div class="field"><label for="afNote">' + esc(t('f_note')) + '</label><textarea class="inp" id="afNote" rows="2">' + esc(st.note) + '</textarea></div>'
-      + (isNew || !n ? '' : '<p class="hint">' + esc(t('area_del_note', { n })) + '</p>'),
+      + (isNew || !n ? '' : '<p class="hint">' + esc(t('area_del_note', { n })) + '</p>') + stampLine(isNew ? null : a),
     foot:(isNew ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="area-del" data-id="' + a.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="area-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }) });
 }
 function afGrps(st){ const gs = areaGroups(); return gs.length ? qchip('af-grp', '', esc(t('grp_none')), !st.grp) + gs.map(g => qchip('af-grp', g, ic('layers', 'xs') + esc(g), st.grp === g)).join('') : ''; }
@@ -9894,6 +9906,7 @@ function mvForm(s, f, bal){
     + (k === 'pay' ? '<div class="field"><span class="flabel">' + esc(t('pm_title')) + '</span><div class="chips wrap">' + pmChips('mv-pm', f.pm, false) + '</div></div>' : '')
     + (k === 'pay' && payCat({ s:s.id }) === 'yevmiye' ? payBrField(f.br) : '')
     + '<div class="row2"><div class="field"><label for="pyDate">' + esc(t('pay_date')) + '</label><input class="inp" type="date" id="pyDate" value="' + f.d + '"></div><div class="field"><label for="pyNote">' + esc(t('pay_note')) + '</label><input class="inp" id="pyNote" value="' + esc(f.n) + '" placeholder="' + esc(t(k === 'pay' ? 'pay_note_ph' : 'note_ph_' + k)) + '" maxlength="60"></div></div>'
+    + stampLine(f.edit ? (DB.pays.find(p => p.id === f.edit) || DB.adj.find(x => x.id === f.edit)) : null)
     + '<div class="btnrow" style="justify-content:flex-end"><button class="btn" data-act="pay-cancel">' + esc(t('cancel')) + '</button><button class="btn primary" data-act="pay-save" data-id="' + s.id + '">' + ic('check', 'sm') + esc(t('save')) + '</button></div></div>';
 }
 function openDayAtt(sid, d){
@@ -9913,7 +9926,7 @@ function openDayAtt(sid, d){
         + (r.b ? '<p class="bline">' + esc(dayRate(r, s) > 0 ? t('day_pay') + ': ' + t('day_total', { w:fmtMoney(r.f * dayRate(r, s)), b:fmtMoney(r.b), t:fmtMoney(dayAmt(r, s)) }) : t('day_bonus_only', { b:fmtMoney(r.b) })) + '</p>' : '');
     }
     b += '</div>';
-    return { title:t('att_of_day', { d:fmtDM(d) }), body:b, foot:'<span class="spacer"></span><button class="btn primary" data-act="sheet-close">' + ic('check', 'sm') + esc(t('close')) + '</button>' };
+    return { title:t('att_of_day', { d:fmtDM(d) }), body:b + stampLine(r), foot:'<span class="spacer"></span><button class="btn primary" data-act="sheet-close">' + ic('check', 'sm') + esc(t('close')) + '</button>' };
   } });
 }
 /* one bonus for everyone present on a long or hard day */
@@ -10238,7 +10251,7 @@ const writeJ = (k, v) => { try { if (v == null) localStorage.removeItem(k); else
 let RI = readJ(ROLEKEY) || { role:'local' };
 if (RI.role !== 'local' && !Fire.session) RI = { role:'local' };
 let ROLE = RI.role, SYNCED = readJ(SYNCKEY), PENDING = readJ(PENDKEY) || [], ACC = readJ(ACCKEY) || {};
-let REV = 0, dirty = false, pushTm = 0, pushing = false, pulling = false, flushing = false, SYNC_STATE = ROLE === 'local' ? 'local' : 'idle', LAST_SYNC = 0;
+let REV = 0, dirty = ROLE === 'admin' && !!readJ('mezra-dirty-v1'), pushTm = 0, pushing = false, pulling = false, flushing = false, SYNC_STATE = ROLE === 'local' ? 'local' : 'idle', LAST_SYNC = 0;
 const isW = () => ROLE === 'worker' || !!UI.preview;
 const meSid = () => ROLE === 'worker' ? RI.sid : UI.preview;
 const mineTask = x => !!x && x.staff.indexOf(meSid()) >= 0;
@@ -10263,78 +10276,285 @@ function cloudDocs(db){
   return { farm, priv, tasks, money };
 }
 function snapOf(docs){ const s = { farm:J(docs.farm), priv:J(docs.priv), t:{}, m:{} }; for (const k in docs.tasks) s.t[k] = J(docs.tasks[k]); for (const k in docs.money) s.m[k] = J(docs.money[k]); return s; }
-function schedulePush(){ dirty = true; REV++; if (SYNC_STATE !== 'offline') setSyncState('pending'); clearTimeout(pushTm); pushTm = setTimeout(pushNow, 1200); }
+/* ================= 3.93 cloud sync that never overwrites: merged record by record, sent at once, unsent changes kept =================
+   What went wrong before: a device that had not pulled for a while wrote whole documents (a month of harvests and expenses, the farm
+   with its greenhouses and their bunch records) from its own copy, erasing what another device had added meanwhile; and a change the
+   phone could not send before it was closed (a dead zone, a quota error, the app killed) was forgotten at the next start, when the
+   cloud copy replaced the local one. Now:
+   - every change is sent within half a second, also when the app goes to the background; "not sent yet" survives a restart;
+   - before a document is written, its cloud copy is read and merged with the local one, record by record, three-way against the copy
+     this device last got: a record only one side changed is taken from that side, one both sides changed goes to the later change
+     (field by field), a record one side added is kept, one side deleted and the other left alone is deleted;
+   - what is pulled from the cloud is merged into the local copy the same way, so unsent local changes are never erased;
+   - pulls fetch only what changed (upd stamps on the documents; the full lists every 10 minutes), a handful of reads instead of a
+     hundred, so the sync runs every 30 seconds while the app is in use and every 5 minutes while it is open and idle;
+   - a deleted task leaves a small tombstone for a week, so other devices see the deletion; an emptied month is written empty, not deleted. */
+var DIRTYKEY = 'mezra-dirty-v1', SY_TOMB = 7 * 864e5, SY_TOL = 5 * 60000;
+var MZ_SYNC = window.MZ_SYNC = { every:30000, idleEvery:300000, idle:180000, full:600000, idleFull:3600000, last:Date.now(), quota:0, lastPull:0 };
+function mzSyncActive(idle){ var S = window.MZ_SYNC; return Date.now() - S.last < (idle || S.idle) && Date.now() >= S.quota; }
+window.mzSyncActive = mzSyncActive;
+
+/* ---------- when each record was entered (t) and last changed (u), in ms; kept by the normalizers, shown in the record's sheet ---------- */
+var STAMP = null;
+function stampOf(x){ var o = {}; if (+x.t > 0) o.t = Math.round(+x.t); if (+x.u > 0) o.u = Math.round(+x.u); return o; }
+function stampKeyJ(x){ var o = {}; for (var k in x) if (k !== 't' && k !== 'u' && k !== 'dl' && k !== 'photos' && k !== 'leaves' && k !== 'pays') o[k] = x[k]; return J(o); }
+function stampCols(db){
+  var m = {}, add = function(c, k, x){ if (x && typeof x === 'object') m[c + '|' + k] = x; };
+  ['harv', 'fin', 'pays', 'adj', 'debts', 'notes', 'tasks', 'staff', 'teams', 'areas'].forEach(function(c){ (db[c] || []).forEach(function(x){ if (x && x.id) add(c, x.id, x); }); });
+  (db.areas || []).forEach(function(a){ (a.dl || []).forEach(function(x){ if (x && x.id) add('dl', a.id + '|' + x.id, x); }); });
+  (db.staff || []).forEach(function(s){ (s.leaves || []).forEach(function(x){ if (x && x.id) add('lv', s.id + '|' + x.id, x); }); });
+  (db.debts || []).forEach(function(d){ (d.pays || []).forEach(function(x){ if (x && x.id) add('dp', d.id + '|' + x.id, x); }); });
+  for (var d in db.att || {}) for (var s in db.att[d]) add('att', d + '|' + s, db.att[d][s]);
+  return m;
+}
+/* the records as they are now: what a later save() compares against */
+function stampBase(){ var m = stampCols(DB), o = {}; for (var k in m) o[k] = stampKeyJ(m[k]); STAMP = o; }
+/* save(): a record not seen before gets t, a changed one u */
+function stampDB(){
+  var m = stampCols(DB), now = Date.now(), o = {};
+  for (var k in m){ var x = m[k], j = stampKeyJ(x); o[k] = j; if (!STAMP) continue; if (STAMP[k] === undefined){ if (!(+x.t > 0)) x.t = now; } else if (STAMP[k] !== j) x.u = now; }
+  STAMP = o;
+}
+function fmtStamp(ms){ var d = new Date(ms); return fmtDMY(iso(d)) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function stampLine(x){
+  if (!x) return '';
+  var tt = +x.t || +x.at || 0, uu = +x.u || +x.upd || 0; if (uu && uu <= tt) uu = 0;
+  if (!tt && !uu) return '<p class="hint rstamp">' + esc(t('rec_nostamp')) + '</p>';
+  return '<p class="hint rstamp">' + (tt ? esc(t('rec_t', { d:fmtStamp(tt) })) : '') + (tt && uu ? ' · ' : '') + (uu ? esc(t('rec_u', { d:fmtStamp(uu) })) : '') + '</p>';
+}
+
+/* ---------- three-way merge ---------- */
+function syIsObj(x){ return !!x && typeof x === 'object' && !Array.isArray(x); }
+function syIsRec(x){ return syIsObj(x) && (x.id !== undefined || x.t !== undefined || x.u !== undefined || x.upd !== undefined || x.at !== undefined); }
+function syStamp(x){ return Math.max(+x.u || 0, +x.t || 0, +x.upd || 0, +x.at || 0); }
+function syById(arr){ if (!Array.isArray(arr)) return null; var m = {}; for (var i = 0; i < arr.length; i++){ var x = arr[i]; if (!syIsObj(x) || x.id === undefined) return null; m[String(x.id)] = x; } return m; }
+/* b = what both sides started from (the copy this device last got from the cloud), l = this device, c = the cloud now.
+   win = who gets a value both sides changed: 'l' this device, 'c' the cloud (a device without a base copy has no claim).
+   Objects are merged key by key; lists of records (objects with an id) record by record; a record both sides changed goes,
+   key by key, to the side that changed it last (its t/u/upd stamp). Something only one side changed is taken from that side;
+   deleted on one side and left alone on the other → deleted; deleted on one side and changed on the other → kept. */
+function m3(b, l, c, win){
+  var jl = J(l), jc = J(c); if (jl === jc) return l;
+  var jb = J(b); if (jb === jc) return l; if (jb === jl) return c;
+  if (l === undefined) return c; if (c === undefined) return l;
+  if (Array.isArray(l) && Array.isArray(c)){
+    var ml = syById(l), mc = syById(c);
+    if ((ml || !l.length) && (mc || !c.length)){
+      var mb = syById(b) || {}, out = [], seen = {}; ml = ml || {}; mc = mc || {};
+      var one = function(id){ if (seen[id]) return; seen[id] = 1; var r = m3(mb[id], ml[id], mc[id], win); if (r !== undefined) out.push(r); };
+      c.forEach(function(x){ one(String(x.id)); }); l.forEach(function(x){ one(String(x.id)); });
+      return out;
+    }
+    return win === 'c' ? c : l;
+  }
+  if (syIsObj(l) && syIsObj(c)){
+    var w = win || 'l';
+    if (syIsRec(l) && syIsRec(c)){ var sl = syStamp(l), sc = syStamp(c); if (sc !== sl) w = sc > sl ? 'c' : 'l'; }
+    var keys = {}, o = {}, bo = syIsObj(b) ? b : {};
+    Object.keys(l).concat(Object.keys(c)).forEach(function(k){ keys[k] = 1; });
+    Object.keys(keys).forEach(function(k){ var r = m3(bo[k], l[k], c[k], w); if (r !== undefined) o[k] = r; });
+    return o;
+  }
+  return win === 'c' ? c : l;
+}
+
+/* ---------- the cloud copy as this device knows it ---------- */
+/* SYNCED = { farm:J, priv:J, t:{id:J}, m:{ym:J}, jm:{ym:J}, since:{t,m,j}, full:ms, tomb:{id:ms}, vm, vh, vf }: the documents, normalized,
+   as JSON strings; since = the latest upd stamp seen in each collection; tomb = deleted tasks whose tombstone is still in the cloud */
+function syMirror(){
+  if (!SYNCED || typeof SYNCED !== 'object') SYNCED = {};
+  var S = SYNCED; if (!S.t) S.t = {}; if (!S.m) S.m = {}; if (!S.jm) S.jm = {}; if (!S.since) S.since = { t:0, m:0, j:0 }; if (!S.tomb) S.tomb = {};
+  return S;
+}
+function syParse(j){ if (j == null) return undefined; try { return JSON.parse(j); } catch (e) { return undefined; } }
+function syEmptyMonth(){ return { att:{}, pays:[], adj:[], fin:[], harv:[] }; }
+function syArr(o){ var a = []; for (var k in o) if (o[k]) a.push({ id:k, data:o[k] }); return a; }
+/* the mirror as documents, with what was just fetched on top (got: { farm, priv, tasks:[{id,data}], money:[…], jr:[…] }; full = the lists are complete) */
+function syCloudSet(S, got, full){
+  var set = { farm:syParse(S.farm), priv:syParse(S.priv), t:{}, m:{}, jm:{} }, id, m, j;
+  for (id in S.t) set.t[id] = syParse(S.t[id]);
+  for (m in S.m) set.m[m] = syParse(S.m[m]);
+  for (j in S.jm) set.jm[j] = syParse(S.jm[j]);
+  if (got.farm !== undefined) set.farm = got.farm || undefined;
+  if (got.priv !== undefined) set.priv = got.priv || undefined;
+  if (got.tasks){ if (full) set.t = {}; got.tasks.forEach(function(d){ if (d.data && d.data.del){ delete set.t[d.id]; S.tomb[d.id] = +d.data.upd || Date.now(); } else if (d.data){ set.t[d.id] = d.data; delete S.tomb[d.id]; } }); }
+  if (got.money){ if (full) set.m = {}; got.money.forEach(function(d){ if (d.data) set.m[d.id] = d.data; }); }
+  if (got.jr){ if (full) set.jm = {}; got.jr.forEach(function(d){ if (d.data) set.jm[d.id] = d.data; }); }
+  return set;
+}
+/* a set of cloud documents, normalized like the local copy, as the documents this device would write */
+function syNormSet(set, jr){
+  var db = normalizeDB(assemble(set.farm || { settings:{}, teams:[], areas:[], staff:[] }, syArr(set.t), set.priv || null, syArr(set.m))) || emptyDB();
+  if (jr) db.jr = jr; else { var l = []; for (var j in set.jm) ((set.jm[j] || {}).e || []).forEach(function(x){ l.push(x); }); db.jr = normJr(l); }
+  var docs = cloudDocs(db); docs.jm = jrDocs(db); docs.db = db;
+  return docs;
+}
+function syLocalDocs(){ var docs = cloudDocs(DB); docs.jm = jrDocs(DB); return docs; }
+function syMirrorDocs(S){
+  var o = { farm:syParse(S.farm), priv:syParse(S.priv), tasks:{}, money:{}, jm:{} }, k;
+  for (k in S.t) o.tasks[k] = syParse(S.t[k]); for (k in S.m) o.money[k] = syParse(S.m[k]); for (k in S.jm) o.jm[k] = syParse(S.jm[k]);
+  return o;
+}
+function syKeys(){ var o = {}; for (var i = 0; i < arguments.length; i++) for (var k in arguments[i] || {}) o[k] = 1; return Object.keys(o); }
+function syMergeDocs(B, L, C){
+  var w = function(b){ return b === undefined ? 'c' : 'l'; };
+  var M = { farm:m3(B.farm, L.farm, C.farm, w(B.farm)), priv:m3(B.priv, L.priv, C.priv, w(B.priv)), tasks:{}, money:{}, jm:{} };
+  syKeys(B.tasks, L.tasks, C.tasks).forEach(function(k){ var r = m3(B.tasks[k], L.tasks[k], C.tasks[k], w(B.tasks[k])); if (r !== undefined) M.tasks[k] = r; });
+  syKeys(B.money, L.money, C.money).forEach(function(k){ var r = m3(B.money[k], L.money[k], C.money[k], w(B.money[k])); if (r !== undefined) M.money[k] = r; });
+  syKeys(B.jm, L.jm, C.jm).forEach(function(k){ var r = m3(B.jm[k], L.jm[k], C.jm[k], w(B.jm[k])); if (r !== undefined) M.jm[k] = r; });
+  return M;
+}
+/* the local database from a set of (merged) documents; jrKeep = the journal could not be read, keep ours */
+function syDBOf(M, jrKeep){
+  var d = normalizeDB(assemble(M.farm || { settings:{}, teams:[], areas:[], staff:[] }, syArr(M.tasks), M.priv || null, syArr(M.money)));
+  if (!d) return null;
+  if (jrKeep) d.jr = jrKeep; else { var l = []; for (var j in M.jm) ((M.jm[j] || {}).e || []).forEach(function(x){ l.push(x); }); d.jr = normJr(l); }
+  return d;
+}
+function syDocsDiffer(M, S, jrToo){
+  if (J(M.farm) !== S.farm || J(M.priv) !== S.priv) return true;
+  var k = syKeys(M.tasks, S.t); for (var i = 0; i < k.length; i++) if (J(M.tasks[k[i]]) !== S.t[k[i]]) return true;
+  k = syKeys(M.money, S.m); for (i = 0; i < k.length; i++) if (J(M.money[k[i]]) !== S.m[k[i]]) return true;
+  if (jrToo){ k = syKeys(M.jm, S.jm); for (i = 0; i < k.length; i++) if (J(M.jm[k[i]]) !== S.jm[k[i]]) return true; }
+  return false;
+}
+function syRemember(S, Cn, jrToo){
+  var k; S.farm = J(Cn.farm); S.priv = J(Cn.priv);
+  S.t = {}; for (k in Cn.tasks) S.t[k] = J(Cn.tasks[k]);
+  S.m = {}; for (k in Cn.money) S.m[k] = J(Cn.money[k]);
+  if (jrToo){ S.jm = {}; for (k in Cn.jm) S.jm[k] = J(Cn.jm[k]); }
+}
+/* the documents this device would write: those that differ from the cloud copy it knows (an emptied month or journal month is written empty) */
+function syWant(F, S, L){
+  var w = {}, m, j;
+  if (J(L.farm) !== S.farm) w.farm = { path:F, doc:L.farm };
+  if (J(L.priv) !== S.priv) w.priv = { path:F + '/private/main', doc:L.priv };
+  for (m in L.money) if (J(L.money[m]) !== S.m[m]) w['m:' + m] = { path:F + '/money/' + m, doc:L.money[m] };
+  var em = J(syEmptyMonth());
+  for (m in S.m) if (!L.money[m] && S.m[m] !== em) w['m:' + m] = { path:F + '/money/' + m, doc:syEmptyMonth() };
+  for (j in L.jm) if (J(L.jm[j]) !== S.jm[j]) w['j:' + j] = { path:F + '/jr/' + j, doc:L.jm[j] };
+  var ej = J({ e:[] });
+  for (j in S.jm) if (!L.jm[j] && S.jm[j] !== ej) w['j:' + j] = { path:F + '/jr/' + j, doc:{ e:[] } };
+  return w;
+}
+function syPick(D, k){ return k === 'farm' ? D.farm : k === 'priv' ? D.priv : k.charAt(0) === 'm' ? D.money[k.slice(2)] : D.jm[k.slice(2)]; }
+function syPut(D, k, v){ if (k === 'farm') D.farm = v; else if (k === 'priv') D.priv = v; else if (k.charAt(0) === 'm') D.money[k.slice(2)] = v; else D.jm[k.slice(2)] = v; }
+
+/* ---------- push: send what changed, merged with what others sent meanwhile ---------- */
+function schedulePush(){ dirty = true; REV++; writeJ(DIRTYKEY, 1); if (SYNC_STATE !== 'offline') setSyncState('pending'); clearTimeout(pushTm); pushTm = setTimeout(pushNow, 300); }
 async function pushNow(){
   if (ROLE !== 'admin' || pushing) return; pushing = true; clearTimeout(pushTm); pushTm = 0;
   try {
-    const docs = cloudDocs(DB), S = SYNCED || { farm:'', priv:'', t:{}, m:{} }, F = 'farms/' + RI.fid, w = [], stamp = { upd:Date.now(), by:RI.uid };
-    if (J(docs.farm) !== S.farm) w.push({ set:F, data:docs.farm });
-    if (J(docs.priv) !== S.priv) w.push({ set:F + '/private/main', data:docs.priv });
-    for (const id in docs.tasks){
-      const now = docs.tasks[id], j = J(now); if (S.t[id] === j) continue;
-      if (S.t[id] == null) w.push({ set:F + '/tasks/' + id, data:Object.assign({}, now, stamp) });
-      else { const old = JSON.parse(S.t[id]), keys = Object.keys(Object.assign({}, old, now)).filter(k => J(old[k]) !== J(now[k])); w.push({ update:F + '/tasks/' + id, data:Object.assign({}, now, stamp), fields:keys.concat(['upd', 'by']) }); }
+    const F = 'farms/' + RI.fid, S = syMirror(), now = Date.now(), stamp = { upd:now, by:RI.uid };
+    let rev0 = REV, L = syLocalDocs(), want = syWant(F, S, L), keys = Object.keys(want);
+    /* read the cloud copies of the documents to be written; merge in what other devices changed since this device last got them */
+    if (keys.length){
+      const got = await Fire.batchGet(keys.map(k => want[k].path)), over = { tasks:[], money:[], jr:[] };
+      let seen = false;
+      keys.forEach((k, i) => { const d = got[i]; if (!d) return; seen = true;
+        if (k === 'farm') over.farm = d; else if (k === 'priv') over.priv = d; else if (k.charAt(0) === 'm') over.money.push({ id:k.slice(2), data:d }); else over.jr.push({ id:k.slice(2), data:d }); });
+      if (seen){
+        const Cn = syNormSet(syCloudSet(S, over, false)), Bn = syMirrorDocs(S), M = { farm:L.farm, priv:L.priv, tasks:L.tasks, money:Object.assign({}, L.money), jm:Object.assign({}, L.jm) };
+        let merged = false;
+        keys.forEach(k => { const b = syPick(Bn, k), l = want[k].doc, c = syPick(Cn, k);
+          if (c !== undefined && J(c) !== J(b)){ const r = m3(b, l, c, b === undefined ? 'c' : 'l'); if (J(r) !== J(l)){ syPut(M, k, r); merged = true; } } });
+        if (merged){
+          /* others' records come into the local copy before anything is written */
+          const d = syDBOf(M, null); if (d){ DB = d; stampBase(); saveLocal(); L = syLocalDocs(); want = syWant(F, S, L); keys = Object.keys(want); rev0 = REV; if (!$('#welcome')) { render(); refreshSheets(); } }
+        }
+      }
     }
-    for (const id in S.t) if (!docs.tasks[id]) w.push({ del:F + '/tasks/' + id });
-    for (const m in docs.money) if (J(docs.money[m]) !== S.m[m]) w.push({ set:F + '/money/' + m, data:docs.money[m] });
-    for (const m in S.m) if (!docs.money[m]) w.push({ del:F + '/money/' + m });
+    const w = [], jw = [];
+    keys.forEach(k => (k.charAt(0) === 'j' ? jw : w).push({ set:want[k].path, data:Object.assign({}, want[k].doc, { upd:now }) }));
+    /* tasks: only the fields this device changed; a deleted task leaves a tombstone, cleared after a week */
+    for (const id in L.tasks){
+      const cur = L.tasks[id], j = J(cur); delete S.tomb[id]; if (S.t[id] === j) continue;
+      if (S.t[id] == null) w.push({ set:F + '/tasks/' + id, data:Object.assign({}, cur, stamp) });
+      else { const old = JSON.parse(S.t[id]), fields = Object.keys(Object.assign({}, old, cur)).filter(k => J(old[k]) !== J(cur[k])); w.push({ update:F + '/tasks/' + id, data:Object.assign({}, cur, stamp), fields:fields.concat(['upd', 'by']) }); }
+    }
+    for (const id in S.t) if (!L.tasks[id]) w.push({ set:F + '/tasks/' + id, data:{ del:1, upd:now, by:RI.uid } });
+    for (const id in S.tomb) if (now - S.tomb[id] > SY_TOMB) w.push({ del:F + '/tasks/' + id });
     const vd = viewDocs(DB); vWrites(F, vd, S).forEach(x => w.push(x));
-    const jd = jrDocs(DB), jw = jrWrites(F, jd, S);
-    const rev0 = REV;
     if (w.length) await Fire.commit(w);
-    /* Sera günlüğü on its own commit: until the new rules are deployed the cloud refuses it, and nothing else waits */
+    /* Sera günlüğü on its own commit: until the rules are deployed the cloud refuses it, and nothing else waits */
     let jOk = true;
     if (jw.length){ try { await Fire.commit(jw); JR_DENIED = false; } catch (e) { if (e.code !== 'denied') throw e; JR_DENIED = true; jOk = false; } }
-    SYNCED = Object.assign(snapOf(docs), vSnapOf(vd), { j:jOk ? jrSnap(jd) : (S.j || {}) }); writeJ(SYNCKEY, SYNCED);
-    if (REV === rev0){ dirty = false; setSyncState('ok'); } else schedulePush();
+    /* remember what the cloud holds now */
+    keys.forEach(k => { if (k.charAt(0) === 'j' && !jOk) return; const j = J(want[k].doc); if (k === 'farm') S.farm = j; else if (k === 'priv') S.priv = j; else if (k.charAt(0) === 'm') S.m[k.slice(2)] = j; else S.jm[k.slice(2)] = j; });
+    for (const id in L.tasks) S.t[id] = J(L.tasks[id]);
+    for (const id in S.t) if (!L.tasks[id]){ delete S.t[id]; S.tomb[id] = now; }
+    for (const id in S.tomb) if (now - S.tomb[id] > SY_TOMB) delete S.tomb[id];
+    Object.assign(S, vSnapOf(vd)); delete S.j;
+    writeJ(SYNCKEY, S);
+    if (REV === rev0){ dirty = false; writeJ(DIRTYKEY, null); setSyncState('ok'); } else schedulePush();
     jrPhotoSyncSoon();
   } catch (e) { cloudErr(e); if (e.code === 'offline') { clearTimeout(pushTm); pushTm = setTimeout(pushNow, 30000); } }
   finally { pushing = false; }
 }
-/* rebuild the local database from the cloud copy */
+/* the local database from the cloud documents (tombstones skipped; task photos stay on this phone) */
 function assemble(farm, tasks, priv, money){
   const keepTheme = DB.settings.theme;
   const db = { v:3, settings:Object.assign({}, farm.settings || {}, { started:true, theme:keepTheme, farm:farm.name || '' }), teams:farm.teams || [], areas:farm.areas || [],
     staff:(farm.staff || []).map(s => Object.assign({}, s, (priv && priv.staff && priv.staff[s.id]) || {})),
-    tasks:tasks.map(d => Object.assign({}, d.data, { id:d.id, photos:(taskById(d.id) || {}).photos || [] })), att:{}, pays:[], adj:[], fin:[], harv:[], noteHide:(priv && priv.noteHide) || {}, debts:(priv && priv.debts) || [], notes:(priv && priv.notes) || [] };
-  (money || []).forEach(m => { Object.assign(db.att, m.data.att || {}); (m.data.pays || []).forEach(p => db.pays.push(p)); (m.data.adj || []).forEach(x => db.adj.push(x)); (m.data.fin || []).forEach(x => db.fin.push(x)); (m.data.harv || []).forEach(x => db.harv.push(x)); });
+    tasks:tasks.filter(d => d.data && !d.data.del).map(d => Object.assign({}, d.data, { id:d.id, photos:(taskById(d.id) || {}).photos || [] })), att:{}, pays:[], adj:[], fin:[], harv:[], noteHide:(priv && priv.noteHide) || {}, debts:(priv && priv.debts) || [], notes:(priv && priv.notes) || [] };
+  (money || []).forEach(m => { if (!m.data) return; Object.assign(db.att, m.data.att || {}); (m.data.pays || []).forEach(p => db.pays.push(p)); (m.data.adj || []).forEach(x => db.adj.push(x)); (m.data.fin || []).forEach(x => db.fin.push(x)); (m.data.harv || []).forEach(x => db.harv.push(x)); });
   return db;
 }
-async function pullNow(){
+/* ---------- pull: fetch what changed, merge it into the local copy ---------- */
+async function pullNow(opts){
   if (ROLE === 'local' || pulling) return; pulling = true;
   try {
-    if (ROLE === 'admin' && dirty){ await pushNow(); if (dirty) return; }
-    if (ROLE === 'worker') await flushPending();
-    const rev0 = REV, F = 'farms/' + RI.fid;
     if (ROLE === 'viewer'){
-      const vd = normalizeDB(await vPull()); if (REV !== rev0 || !vd) return;
-      DB = vd; saveLocal(); setSyncState('ok'); if (!$('#welcome')) { render(); refreshSheets(); }
+      const rev0 = REV, vd = normalizeDB(await vPull()); if (REV !== rev0 || !vd) return;
+      DB = vd; stampBase(); saveLocal(); setSyncState('ok'); if (!$('#welcome')) { render(); refreshSheets(); }
       return;
     }
+    if (ROLE === 'worker') await flushPending();
+    if (ROLE === 'admin' && dirty && !pushing) await pushNow();
+    const F = 'farms/' + RI.fid, S = syMirror(), now = Date.now();
+    MZ_SYNC.lastPull = now;
+    const full = !!(opts && opts.full) || !S.full || now - S.full > (mzSyncActive() ? MZ_SYNC.full : MZ_SYNC.idleFull);
+    const since = k => Math.max(0, (S.since[k] || 0) - SY_TOL);
     const farm = await Fire.get(F); if (!farm) { const e = new Error('denied'); e.code = 'denied'; throw e; }
-    const tasks = await Fire.list(F + '/tasks');
-    let priv = null, money = [], jrl = null;
-    if (ROLE === 'admin'){ priv = await Fire.get(F + '/private/main'); money = await Fire.list(F + '/money'); jrl = await jrList(F); }
-    if (REV !== rev0 || (ROLE === 'admin' && dirty)) return;
-    const d = normalizeDB(assemble(farm, tasks, priv, money)); if (!d) return;
-    /* the journal from the cloud, unless this phone still has changes to send (or the cloud refused to read it) */
-    const jKeep = ROLE === 'admin' && (jrl === null || jrPending());
-    if (ROLE === 'admin') d.jr = jKeep ? DB.jr : normJr(jrl);
+    const tl = full ? await Fire.list(F + '/tasks') : await Fire.query(F, 'tasks', [['upd', 'GREATER_THAN', since('t')]]);
+    let priv = null, ml = null, jl = null;
+    if (ROLE === 'admin'){
+      priv = await Fire.get(F + '/private/main');
+      ml = full ? await Fire.list(F + '/money') : await Fire.query(F, 'money', [['upd', 'GREATER_THAN', since('m')]]);
+      try { jl = full ? await Fire.list(F + '/jr') : await Fire.query(F, 'jr', [['upd', 'GREATER_THAN', since('j')]]); JR_DENIED = false; } catch (e) { if (e.code !== 'denied') throw e; JR_DENIED = true; }
+    }
+    if (full) S.full = Date.now();
+    /* the latest stamp seen (a device whose clock runs ahead cannot push it further than a few minutes from now) */
+    const bump = (k, list) => (list || []).forEach(d => { const u = Math.min(+((d.data || {}).upd) || 0, Date.now() + SY_TOL); if (u > (S.since[k] || 0)) S.since[k] = u; });
+    bump('t', tl); bump('m', ml); bump('j', jl);
+    if (ROLE === 'worker'){
+      const set = syCloudSet(S, { farm, tasks:tl }, full);
+      const d = normalizeDB(assemble(farm, syArr(set.t), null, [])); if (!d) return;
+      DB = d; PENDING.forEach(p => { const x = taskById(p.id); if (x) Object.assign(x, p.f || { status:p.status, doneAt:p.doneAt }); });
+      S.t = {}; for (const id in set.t) S.t[id] = J(set.t[id]); writeJ(SYNCKEY, S);
+      stampBase(); saveLocal(); setSyncState(PENDING.length ? 'pending' : 'ok');
+      if (!$('#welcome')) { render(); refreshSheets(); }
+      syChat();
+      return;
+    }
+    const jrKeep = jl === null;
+    const Cn = syNormSet(syCloudSet(S, { farm, priv, tasks:tl, money:ml, jr:jrKeep ? null : jl }, full), jrKeep ? DB.jr : null);
+    const M = syMergeDocs(syMirrorDocs(S), syLocalDocs(), Cn);
+    const d = syDBOf(M, jrKeep ? DB.jr : null); if (!d) return;
     DB = d;
-    if (ROLE === 'worker') PENDING.forEach(p => { const x = taskById(p.id); if (x) Object.assign(x, p.f || { status:p.status, doneAt:p.doneAt }); });
-    if (ROLE === 'admin'){ const o = SYNCED || {}; SYNCED = Object.assign(snapOf(cloudDocs(DB)), { vm:o.vm || '', vh:o.vh || {}, vf:o.vf || {}, j:jKeep ? (o.j || {}) : jrSnap(jrDocs(DB)) }); writeJ(SYNCKEY, SYNCED); }
-    saveLocal(); setSyncState(PENDING.length ? 'pending' : 'ok');
+    syRemember(S, Cn, !jrKeep); writeJ(SYNCKEY, S);
+    stampBase(); saveLocal();
+    if (syDocsDiffer(M, S, !jrKeep)) schedulePush(); else { dirty = false; writeJ(DIRTYKEY, null); setSyncState('ok'); }
     if (!$('#welcome')) { render(); refreshSheets(); }
-    chatSync();
-    if (ROLE === 'admin'){ autoAttRun(); briefPackEnsure(); voiceEnsure(); setTimeout(pushNow, 0); }
+    syChat();
+    autoAttRun(); briefPackEnsure(); voiceEnsure();
   } catch (e) { cloudErr(e); }
   finally { pulling = false; }
 }
-/* 3.88: the timer sync only while the page is in use, and not for 30 minutes after a quota error */
-var MZ_SYNC = window.MZ_SYNC = { every:60000, idle:180000, last:Date.now(), quota:0 };
-function mzSyncActive(idle){ var S = window.MZ_SYNC; return Date.now() - S.last < (idle || S.idle) && Date.now() >= S.quota; }
-window.mzSyncActive = mzSyncActive;
-function syncNow(){ if (ROLE === 'admin' && dirty) pushNow().then(pullNow); else pullNow(); }
+/* the chat lists its members and conversations: with the pull every 30 seconds, only every 2 minutes (the open conversation polls on its own) */
+var SY_CHAT_AT = 0;
+function syChat(){ if (UI.tab !== 'chat' && Date.now() - SY_CHAT_AT < 120000) return; SY_CHAT_AT = Date.now(); chatSync(); }
+function syncNow(opts){ return pullNow(opts); }
 function cloudErr(e){
   const c = e && e.code;
   if (c === 'offline') return setSyncState('offline');
@@ -10409,7 +10629,7 @@ async function setupCloud(cfgText, email, password, existing){
     { set:'farms/' + fid + '/members/' + s.uid, data:{ role:'admin', sid:'', user:email.trim() } },
     { set:'users/' + s.uid, data:{ fid, role:'admin', sid:'', user:email.trim() } }]);
   setRole({ role:'admin', fid, uid:s.uid, sid:'', user:email.trim() });
-  SYNCED = null; writeJ(SYNCKEY, null); DB.settings.started = true; saveLocal();
+  SYNCED = null; syMirror(); SYNCED.farm = J(syNormSet(syCloudSet(SYNCED, { farm:{ owner:s.uid, name:DB.settings.farm || 'Mezra', settings:{}, teams:[], areas:[], staff:[] } }, true)).farm); writeJ(SYNCKEY, SYNCED); DB.settings.started = true; saveLocal();
   await pushNow();
   if (SYNC_STATE !== 'ok'){ const e = new Error(); e.code = 'offline'; throw e; }
 }
@@ -10730,7 +10950,7 @@ function onCloudClick(e, a, act, id, sh, st){
     case 'dv-as': UI.vprev = false; UI.preview = id; UI.dvPick = false; UI.wscope = 'me'; closeDrawer(); closeAllSheets(); UI.tab = 'today'; lastTab = null; render(); return true;
     case 'cloud-setup': closeDrawer(); closeAllSheets(); openCloudSetup(); return true;
     case 'accounts': closeDrawer(); closeAllSheets(); openAccounts(); return true;
-    case 'sync-now': syncNow(); setSyncState(SYNC_STATE === 'ok' ? 'pending' : SYNC_STATE); return true;
+    case 'sync-now': syncNow({ full:true }); setSyncState(SYNC_STATE === 'ok' ? 'pending' : SYNC_STATE); return true;
     case 'logout': if (armed(a)) logout(); return true;
     case 'w-login': openLogin(); return true;
     case 'cs-console': openUrl('https://console.firebase.google.com/'); return true;
@@ -11001,7 +11221,7 @@ function onClick(e){
     case 'web-share': shareText('Mezra', webInfoText()); break;
     case 'backup': shareText('Mezra', BK_HEAD + '\n' + JSON.stringify(DB)); break;
     case 'restore': openRestore(); break;
-    case 'restore-do': { const txt = ($('#rsText', sh.el) || {}).value || '', d = parseBackup(txt); if (!d){ $('#rsErr', sh.el).hidden = false; break; } snap(); d.settings.started = true; DB = d; closeAllSheets(); commit(); toast(t('restored', { s:DB.staff.length, t:DB.tasks.length }), true); break; }
+    case 'restore-do': { const txt = ($('#rsText', sh.el) || {}).value || '', d = parseBackup(txt); if (!d){ $('#rsErr', sh.el).hidden = false; break; } snap(); d.settings.started = true; DB = d; stampBase(); closeAllSheets(); commit(); toast(t('restored', { s:DB.staff.length, t:DB.tasks.length }), true); break; }
     case 'load-sample': if (armed(a)){ snap(); loadSample(); UI.area = ''; UI.team = ''; commit(); toast(t('saved'), true); } break;
     case 'reset': if (armed(a)){ snap(); const keep = DB.settings; DB = emptyDB(); DB.settings = Object.assign(keep, { farm:'' }); UI.area = ''; UI.team = ''; UI.tf = { q:'', st:'open', cat:'', area:'', staff:'', team:'' }; commit(); toast(t('reset_done'), true); } break;
     /* welcome */
@@ -11183,15 +11403,16 @@ function init(){
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadWeather(); });
   window.addEventListener('online', () => { loadWeather(true); if (ROLE !== 'local') syncNow(); });
   initSwipe();
-  if (ROLE !== 'local'){ setSyncState(PENDING.length ? 'pending' : 'idle'); syncNow(); }
+  if (ROLE !== 'local'){ setSyncState(dirty || PENDING.length ? 'pending' : 'idle'); syncNow({ full:true }); }
   chatTick();
   if (ROLE === 'local') setTimeout(() => briefPackEnsure(), 3000);
   ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, () => { const S = window.MZ_SYNC, was = Date.now() - S.last >= S.idle; S.last = Date.now(); if (was && !document.hidden && ROLE !== 'local' && Date.now() >= S.quota) syncNow(); }, { passive:true, capture:true }));
-  setInterval(() => { if (!document.hidden && ROLE !== 'local' && !sheets.some(x => x.o.cls === 'editor') && mzSyncActive()) syncNow(); }, window.MZ_SYNC.every);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ROLE !== 'local'){ window.MZ_SYNC.last = Date.now(); if (Date.now() >= window.MZ_SYNC.quota) syncNow(); } });
+  setInterval(() => { const S = window.MZ_SYNC; if (document.hidden || ROLE === 'local' || sheets.some(x => x.o.cls === 'editor') || Date.now() < S.quota) return; if (mzSyncActive() || Date.now() - S.lastPull >= S.idleEvery) syncNow(); }, window.MZ_SYNC.every);
+  document.addEventListener('visibilitychange', () => { if (ROLE === 'local') return; const S = window.MZ_SYNC; if (document.hidden){ if (ROLE === 'admin' && dirty) pushNow(); return; } S.last = Date.now(); if (Date.now() >= S.quota) syncNow(); });
+  window.addEventListener('pagehide', () => { if (ROLE === 'admin' && dirty) pushNow(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { SY:{ m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
