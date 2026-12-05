@@ -1574,7 +1574,8 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .rstamp{margin:10px 0 0;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
 .dlrow .rst{display:block;font-size:11px;color:var(--muted)}
 .arlpick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
-.arlpick .arlg{flex-basis:100%;display:flex;align-items:center;gap:6px;font:600 12.5px var(--body);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
+.arlpick .arlg{all:unset;cursor:pointer;flex-basis:100%;display:flex;align-items:center;gap:6px;font:600 12.5px var(--body);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:4px;padding:2px 0}
+.arlpick .arlg:focus-visible{outline:2px solid var(--leaf);border-radius:4px}
 .arlpick .arlg .ic{width:14px;height:14px}
 .arlpick .chip .n{font:600 12px var(--mono);background:var(--leaf-soft);color:var(--leaf);border-radius:10px;padding:1px 7px;margin-right:-5px}
 .arlpick .chip[aria-pressed="true"] .n{background:rgba(255,255,255,.22);color:var(--leaf-ink)}
@@ -1595,6 +1596,8 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .arlp .n{font:500 12px var(--mono)}
 .arlempty{margin:4px 0 8px}
 .arldone{margin-top:6px}
+.brief.text{grid-template-columns:minmax(0,1fr);padding:14px 14px 10px}
+.brief.text .brief-script{margin:10px 0 0}
 </style>
 </head>
 <body>
@@ -1901,6 +1904,14 @@ tr:{
   arl_intro:"Görmek istediğiniz alanları seçin. Her alanın görevleri acil, önemli, normal sırasıyla listelenir; bir alana girince yapılacakları buradan ekleyin.",
   arl_pick:"Yukarıdan bir veya birkaç alan seçin.", arl_add:"Görev ekle", arl_empty:"Bu alan için açık görev yok.", arl_clear:"Açık görev yok", arl_done_n:"{n} tamamlanan",
   st_team:"Ekip ve personel", st_team_sub:"Personel, ekipler, izinler ve haftalık görünüm", st_team_sec:"Ekip",
+  wb_sec:"Çalışan brifingi", wb_sub:"Çalışanların Bugün sayfasındaki günün brifingi. Buradaki seçim bütün çalışan telefonlarına gider; çalışan kendi telefonundan açamaz.",
+  wb_on:"Günün brifingi", wb_on_hint:"Kapalıysa çalışan telefonlarında brifing kartı hiç görünmez.",
+  wb_speak:"Sesli okuma", wb_speak_hint:"Kapalıysa brifing yalnızca metin olarak görünür; telefon okumaz, yapay zekâ sesi de üretilmez.",
+  wb_set:"Ses, ton ve metin ayarları", wb_set_sub:"Ses seçimi, konuşma hızı, ayrıntı, yapay zekâ metni",
+  arl_intro_w:"Hangi alana gidiyorsanız seçin; o alandaki açık işler acil, önemli, normal sırasıyla listelenir.",
+  grp_auto:"Sera / Bahçe olarak ayır", grp_auto_hint:"Alanları iki gruba ayırın: seralar ve bahçeler. Türüne göre tek dokunuşla ayrılır; her alanın düzenleme sayfasında da değiştirebilirsiniz.",
+  grp_auto_done:"{s} alan Sera, {b} alan Bahçe grubuna alındı", grp_pick_all:"{g}: hepsini seç",
+  wb_text_sub:"{n} görev · metin",
   dl_tab:"Dallar", dl_title:"Seralardaki dallar", dl_intro:"Her seradaki muz dalı: son sayım + sonradan bağlananlar − Hasat'ta kesilenler. Sayım, o günün kesiminden sonra yapılmış sayılır.",
   dl_no_areas:"Muz serası yok. Ayarlar › Alanlar'da seranın türünü “Muz serası” seçin.", dl_total:"Tüm seralarda, {d} itibarıyla", dl_unit:"dal",
   dl_none:"Henüz sayım yok", dl_line_c:"Sayım {d}: {n}", dl_line_nc:"Sayım yok", dl_line_b:"+{n} bağlandı", dl_line_k:"−{n} kesildi",
@@ -3060,6 +3071,7 @@ function onBooksClick(a, act, id, sh, st){
   if (!isV() && onDalClick(a, act, id, sh, st)) return true;
   if (onNotesClick(a, act, id, sh, st)) return true;
   if (onArlClick(a, act, id)) return true;
+  if (onWbClick(a, act, id)) return true;
   if (!isV() && onFcClick(a, act)) return true;
   if (!isV() && onDebtClick(a, act, id, sh, st)) return true;
   if (act === 'go-tasks'){ closeDrawer(); closeAllSheets(); UI.preview = ''; setTab(UI.taskTab || 'today'); return true; }
@@ -5052,7 +5064,7 @@ var BRIEF_SYSTEM = [
 function briefPackEnsure(force){
   var no = function(){ return Promise.resolve(false); };
   if (ROLE === 'worker' || BRIEF_PACK_BUSY || LANG === 'fr' || !DB.settings.started) return no();
-  var cfg = aiCfg(); if (!cfg.key || briefPrefs().ai === false) return no();
+  var cfg = aiCfg(); if (!cfg.key || briefPrefs().ai === false || !briefPrefs().on) return no();
   if (!force){
     if (!briefPackNeed()) return no();
     var last = 0; try { last = +localStorage.getItem(BRIEF_TRYKEY) || 0; } catch (e) {}
@@ -5091,7 +5103,7 @@ function briefPackEnsure(force){
 
 /* ----- preferences: the admin's choice reaches every phone; a worker may override on his own phone ----- */
 function briefLocal(){ try { return JSON.parse(localStorage.getItem(BRIEF_LKEY) || '{}') || {}; } catch (e) { return {}; } }
-function briefPrefs(){ var S = DB.settings.brief && typeof DB.settings.brief === 'object' ? DB.settings.brief : {}; return Object.assign({}, BRIEF_DEF, S, ROLE === 'worker' ? briefLocal() : {}); }
+function briefPrefs(){ var S = DB.settings.brief && typeof DB.settings.brief === 'object' ? DB.settings.brief : {}; var r = Object.assign({}, BRIEF_DEF, S, ROLE === 'worker' ? briefLocal() : {}); r.on = S.on !== false; r.speak = S.speak !== false; return r; }
 function briefSet(k, v){
   if (ROLE === 'worker'){ var l = briefLocal(); l[k] = v; try { localStorage.setItem(BRIEF_LKEY, JSON.stringify(l)); } catch (e) {} return; }
   DB.settings.brief = Object.assign({}, BRIEF_DEF, DB.settings.brief || {}); DB.settings.brief[k] = v; commit();
@@ -5297,7 +5309,7 @@ function briefWeb(id, text, voice, P, D, sp){
 /* auto: once a day, the first time a worker opens "Bugün" (after the tab sound) */
 function briefAuto(){
   if (!isW() || UI.tab !== 'today' || BRIEF.state || $('#welcome')) return;
-  var me = meSid(), P = briefPrefs(); if (!me || !staffById(me) || !P.auto || DB.settings.sound === false || !briefEngine()) return;
+  var me = meSid(), P = briefPrefs(); if (!me || !staffById(me) || !P.on || !P.speak || !P.auto || DB.settings.sound === false || !briefEngine()) return;
   var key = today() + ':' + me, was = ''; try { was = localStorage.getItem(BRIEF_DAYKEY) || ''; } catch (e) {}
   if (was === key) return;
   try { localStorage.setItem(BRIEF_DAYKEY, key); } catch (e) {}
@@ -5311,6 +5323,8 @@ function briefAuto(){
 
 /* ----- card on the worker's Bugün page ----- */
 function briefCard(){
+  var P0 = briefPrefs(); if (!P0.on) return '';
+  if (!P0.speak) return '<div class="brief text" id="briefCard">' + briefInner() + '</div>';
   var eng = briefEngine(); if (!eng) return '';
   voiceLoad(today());
   if (eng === 'native' && !BRIEF.warm){ BRIEF.warm = 1; try { window.EkipApp.ttsVoices('tr'); } catch (e) {} }
@@ -5322,6 +5336,7 @@ function briefInner(){
   if (V && V !== 'wait' && V.text) B = { text:V.text, lines:String(V.text).match(/[^.!?]+[.!?]*/g).map(function(x){ return x.trim(); }).filter(Boolean), n:B.n, real:true, dur:V.dur };
   var sec = Math.max(10, Math.round((B.dur || B.text.length / 14) / 5) * 5);
   var sub = s === 'on' ? '<span class="live">' + esc(t('br_live')) + '</span>' : s === 'load' ? esc(t('br_loading')) : esc(t(B.real ? 'vo_sub' : 'br_sub', { n:B.n, s:sec }));
+  if (!briefPrefs().speak) return '<div class="brief-tx"><span class="brief-k">' + esc(t('br_kicker')) + '</span><b>' + esc(t('br_title')) + '</b><span class="brief-s">' + esc(t('wb_text_sub', { n:B.n })) + '</span></div><div class="brief-script">' + B.lines.map(function(l){ return '<p>' + esc(l) + '</p>'; }).join('') + '</div>';
   var h = '<button class="brief-go" data-act="brief-play" aria-label="' + esc(t(s ? 'br_stop' : 'br_play')) + '">' + ic(s ? 'stop' : 'play') + '</button>'
     + '<div class="brief-tx"><span class="brief-k">' + esc(t('br_kicker')) + '</span><b>' + esc(t('br_title')) + '</b><span class="brief-s">' + sub + '</span></div>'
     + '<div class="brief-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>'
@@ -5416,7 +5431,7 @@ var VOICE_SAMPLE = 'Dikkat! Burası merkez. Bu bir ses denemesidir. Mesaj net al
 function voiceCfg(){ var c = null; try { c = JSON.parse(localStorage.getItem(VOICE_KEY) || 'null'); } catch (e) {} c = c || {}; return { key:String(c.key || '') }; }
 function voiceSaveKey(k){ try { if (!k) localStorage.removeItem(VOICE_KEY); else localStorage.setItem(VOICE_KEY, JSON.stringify({ key:k })); } catch (e) {} }
 function voiceName(){ var P = briefPrefs(); return VOICE_LIST.some(function(v){ return v[0] === P.rv; }) ? P.rv : 'onyx'; }
-function voiceOn(){ return briefPrefs().real !== false; }
+function voiceOn(){ var P = briefPrefs(); return P.real !== false && P.on && P.speak; }
 function voiceHash(s){ var h = 2166136261; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 /* what the briefing is about: changes here (not status ticks) make the admin's phone redo it */
 function voiceSig(sid, d){
@@ -8372,7 +8387,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.94';
+const VERSION = '3.95';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -9005,14 +9020,14 @@ function render(){
   const v = $('#view');
   if (lastTab === UI.tab) UI.scroll[UI.tab] = v.scrollTop;
   const bw = $('#boardWrap'), keepBoard = bw && lastTab === 'plan' ? [bw.scrollLeft, bw.scrollTop] : null;
-  if (isW() && ['today', 'plan', 'team', 'chat'].indexOf(UI.tab) < 0) UI.tab = 'today';
+  if (isW() && ['today', 'plan', 'team', 'arl', 'chat'].indexOf(UI.tab) < 0) UI.tab = 'today';
   if (isV()){ if (V_TABS.indexOf(UI.tab) < 0) UI.tab = 'harv'; vTabEnter(lastTab); }
   /* typing a message: never rebuild the page under the keyboard, just refresh the bubbles */
   if (UI.tab === 'chat' && UI.chatOpen && lastTab === 'chat' && document.activeElement && document.activeElement.id === 'chatIn'){ chatPaint(0); return; }
   v.classList.toggle('fixed', !isW() && UI.tab === 'plan' && UI.planMode === 'week');
   v.classList.toggle('chatv', UI.tab === 'chat' && !!UI.chatOpen && chatOn());
   v.classList.toggle('mapv', (UI.tab === 'map' || (UI.tab === 'mapz' && !!UI.mpz)) && !isW() && !isV());
-  v.innerHTML = isV() ? vRun(() => UI.tab === 'fin' ? viewFin() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'fx' ? viewFx() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : viewHarv()) : UI.tab === 'chat' ? viewChat() : isW() ? (UI.tab === 'plan' ? viewWPlan() : UI.tab === 'team' ? viewWTeam() : viewWToday()) : UI.tab === 'today' ? viewToday() : UI.tab === 'plan' ? viewPlan() : UI.tab === 'tasks' ? viewTasks() : UI.tab === 'arl' ? viewAreaTasks() : UI.tab === 'team' ? viewTeam() : UI.tab === 'pay' ? viewPay() : UI.tab === 'fin' ? viewFin() : UI.tab === 'harv' ? viewHarv() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'debt' ? viewDebts() : UI.tab === 'fx' ? viewFx() : UI.tab === 'adv' ? viewAdv() : UI.tab === 'ai' ? viewAI() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : UI.tab === 'hacc' ? viewHAcc() : UI.tab === 'dal' ? viewDal() : UI.tab === 'fc' ? viewFc() : UI.tab === 'notes' ? viewNotes() : UI.tab === 'map' ? viewMap() : UI.tab === 'mapz' ? viewMapZoom() : UI.tab === 'mapl' ? viewMapList() : viewMore();
+  v.innerHTML = isV() ? vRun(() => UI.tab === 'fin' ? viewFin() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'fx' ? viewFx() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : viewHarv()) : UI.tab === 'chat' ? viewChat() : isW() ? (UI.tab === 'plan' ? viewWPlan() : UI.tab === 'team' ? viewWTeam() : UI.tab === 'arl' ? viewAreaTasks() : viewWToday()) : UI.tab === 'today' ? viewToday() : UI.tab === 'plan' ? viewPlan() : UI.tab === 'tasks' ? viewTasks() : UI.tab === 'arl' ? viewAreaTasks() : UI.tab === 'team' ? viewTeam() : UI.tab === 'pay' ? viewPay() : UI.tab === 'fin' ? viewFin() : UI.tab === 'harv' ? viewHarv() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'debt' ? viewDebts() : UI.tab === 'fx' ? viewFx() : UI.tab === 'adv' ? viewAdv() : UI.tab === 'ai' ? viewAI() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : UI.tab === 'hacc' ? viewHAcc() : UI.tab === 'dal' ? viewDal() : UI.tab === 'fc' ? viewFc() : UI.tab === 'notes' ? viewNotes() : UI.tab === 'map' ? viewMap() : UI.tab === 'mapz' ? viewMapZoom() : UI.tab === 'mapl' ? viewMapList() : viewMore();
   v.scrollTop = UI.scroll[UI.tab] || 0;
   renderTabbar(); renderFab();
   const nb = $('#boardWrap');
@@ -9032,7 +9047,7 @@ function render(){
 function renderTabbar(){
   const hv = UI.tab === 'harv' || UI.tab === 'hstat' || UI.tab === 'dal' || UI.tab === 'fc';
   const jrt = (UI.tab === 'jr' || UI.tab === 'jrt') && !isW(), mpt = (UI.tab === 'map' || UI.tab === 'mapl' || UI.tab === 'mapz') && !isW() && !isV(), ait = (UI.tab === 'ai' || UI.tab === 'adv') && !isW() && !isV();
-  const tabs = ait ? [['adv','spark','adv_tab'],['ai','inbox','ai_tab_entry']] : mpt ? [['mapz','expand','mz_tab'],['map','map','mp_tab_map'],['mapl','greenhouse','mp_tab_list']] : jrt ? [['jr','greenhouse','jr_tab_areas'],['jrt','calendar','jr_tab_dates']] : isV() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['fin','wallet','bk_fin']] : hv && !isW() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['dal','sprout','dl_tab'],['fc','trend','fc_tab']] : (UI.tab === 'fin' || UI.tab === 'debt' || UI.tab === 'hacc') && !isW() ? (isV() ? [['fin','wallet','bk_fin'],['debt','bank','dt_nav']] : [['fin','wallet','bk_fin'],['hacc','users','ha_tab'],['debt','bank','dt_nav']]) : UI.tab === 'fx' && !isW() ? [] : isW() ? [['today','sun','nav_today'],['plan','calendar','w_nav_plan'],['team','users','w_nav_team']] : [['today','sun','nav_today'],['plan','calendar','nav_plan'],['tasks','tasks','nav_tasks'],['arl','greenhouse','nav_areas'],['pay','clip','nav_pay']];
+  const tabs = ait ? [['adv','spark','adv_tab'],['ai','inbox','ai_tab_entry']] : mpt ? [['mapz','expand','mz_tab'],['map','map','mp_tab_map'],['mapl','greenhouse','mp_tab_list']] : jrt ? [['jr','greenhouse','jr_tab_areas'],['jrt','calendar','jr_tab_dates']] : isV() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['fin','wallet','bk_fin']] : hv && !isW() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['dal','sprout','dl_tab'],['fc','trend','fc_tab']] : (UI.tab === 'fin' || UI.tab === 'debt' || UI.tab === 'hacc') && !isW() ? (isV() ? [['fin','wallet','bk_fin'],['debt','bank','dt_nav']] : [['fin','wallet','bk_fin'],['hacc','users','ha_tab'],['debt','bank','dt_nav']]) : UI.tab === 'fx' && !isW() ? [] : isW() ? [['today','sun','nav_today'],['plan','calendar','w_nav_plan'],['team','users','w_nav_team'],['arl','greenhouse','nav_areas']] : [['today','sun','nav_today'],['plan','calendar','nav_plan'],['tasks','tasks','nav_tasks'],['arl','greenhouse','nav_areas'],['pay','clip','nav_pay']];
   $('#tabbar').classList.toggle('w4', tabs.length === 4); $('#tabbar').classList.toggle('w3', tabs.length === 3); $('#tabbar').classList.toggle('w2', tabs.length === 2); $('#tabbar').style.display = tabs.length ? '' : 'none';
   $('#tabbar').innerHTML = tabs.map(([id, icn, k]) => '<button class="tab" data-act="tab" data-tab="' + id + '"' + (UI.tab === id ? ' aria-current="page"' : '') + '><span class="pill">' + ic(icn) + '</span><span>' + esc(t(k)) + '</span></button>').join('');
 }
@@ -9367,12 +9382,12 @@ function byPrioWhen(a, b){ return ((+b.prio || 0) - (+a.prio || 0)) || byWhen(a,
 function viewAreaTasks(){
   var U = arlUI(), td = today(), blocks = areaBlocks();
   var openSel = 0; U.sel.forEach(function(id){ openSel += arlTasks(id).filter(function(x){ return x.status !== 'done'; }).length; });
-  var h = band({ title:t('arl_title'), sub:DB.areas.length ? '<span>' + esc(U.sel.length ? t('arl_sub', { n:U.sel.length, m:openSel }) : t('n_areas', { n:DB.areas.length })) + '</span>' : '' }) + '<div class="page arl">';
+  var h = band({ title:t('arl_title'), noGear:isW(), sub:DB.areas.length ? '<span>' + esc(U.sel.length ? t('arl_sub', { n:U.sel.length, m:openSel }) : t('n_areas', { n:DB.areas.length })) + '</span>' : '' }) + '<div class="page arl">';
   if (!DB.areas.length) return h + emptyCard(t('areas'), t('no_areas'), '<button class="btn primary" data-act="new-area">' + ic('plus', 'sm') + esc(t('add_area')) + '</button>', 'greenhouse') + '</div>';
-  h += '<p class="hint" style="margin-top:0">' + esc(t('arl_intro')) + '</p>';
+  h += '<p class="hint" style="margin-top:0">' + esc(t(isW() ? 'arl_intro_w' : 'arl_intro')) + '</p>';
   h += '<div class="arlpick" role="group" aria-label="' + esc(t('areas')) + '">';
   blocks.forEach(function(b){
-    if (b.g) h += '<span class="arlg">' + ic('layers', 'sm') + esc(b.g) + '</span>';
+    if (b.g) h += '<button class="arlg" data-act="arl-grp" data-g="' + esc(b.g) + '" aria-label="' + esc(t('grp_pick_all', { g:b.g })) + '">' + ic('layers', 'sm') + esc(b.g) + '</button>';
     b.areas.forEach(function(a){
       var on = U.sel.indexOf(a.id) >= 0, open = arlTasks(a.id).filter(function(x){ return x.status !== 'done'; }), urg = open.some(function(x){ return x.prio === 2 || isOverdue(x, td); });
       h += '<button class="chip" data-act="arl-sel" data-id="' + a.id + '" aria-pressed="' + on + '">' + esc(a.name) + (open.length ? '<span class="n' + (urg ? ' bad' : '') + '">' + open.length + '</span>' : '') + '</button>';
@@ -9388,13 +9403,13 @@ function arlSection(a, td){
   var done = all.filter(function(x){ return x.status === 'done'; }).sort(function(p, q){ return (q.doneAt || q.date) < (p.doneAt || p.date) ? -1 : (q.doneAt || q.date) > (p.doneAt || p.date) ? 1 : 0; });
   var kind = AREA_KINDS.filter(function(k){ return k[0] === a.kind; })[0] || AREA_KINDS[AREA_KINDS.length - 1];
   var h = '<section class="arlsec" data-id="' + a.id + '"><div class="arlh"><h2>' + ic(kind[1], 'sm') + '<span>' + esc(a.name) + '</span></h2><span class="aside">' + esc(open.length ? t('open_n', { n:open.length }) : t('arl_clear')) + '</span>'
-    + '<button class="btn sm primary" data-act="arl-add" data-id="' + a.id + '">' + ic('plus', 'sm') + esc(t('arl_add')) + '</button></div>';
+    + (isW() ? '' : '<button class="btn sm primary" data-act="arl-add" data-id="' + a.id + '">' + ic('plus', 'sm') + esc(t('arl_add')) + '</button>') + '</div>';
   if (!open.length) h += '<p class="hint arlempty">' + esc(t('arl_empty')) + '</p>';
   else {
     var levels = [2, 1, 0].map(function(p){ return { p:p, list:open.filter(function(x){ return (+x.prio || 0) === p; }) }; }).filter(function(l){ return l.list.length; });
     levels.forEach(function(l){
       if (levels.length > 1) h += '<div class="arlp p' + l.p + '">' + ic('flag', 'sm') + esc(t('prio' + l.p)) + ' <span class="n">' + l.list.length + '</span></div>';
-      h += cards(l.list, { date:true });
+      h += cards(l.list, { date:true, claim:isW() });
     });
   }
   if (done.length) h += '<button class="linkbtn tiny arldone" data-act="arl-done" data-id="' + a.id + '" aria-expanded="' + !!U.done[a.id] + '">' + ic(U.done[a.id] ? 'chevD' : 'chevR', 'sm') + esc(t('arl_done_n', { n:done.length })) + '</button>' + (U.done[a.id] ? cards(done.slice(0, 20), { date:true }) : '');
@@ -9403,7 +9418,7 @@ function arlSection(a, td){
 function onArlClick(a, act, id){
   if (ARL_ACTS.indexOf(act) < 0) return false;
   if (act === 'go-team'){ closeDrawer(); closeAllSheets(); UI.preview = ''; UI.teamBack = UI.tab === 'more' ? 'more' : ''; setTab('team'); return true; }
-  if (isW() || isV()) return true;
+  if (isV() || (isW() && act === 'arl-add')) return true;
   var U = arlUI();
   switch (act){
     case 'arl-sel': { var i = U.sel.indexOf(id); if (i >= 0) U.sel.splice(i, 1); else U.sel.push(id); saveUI(); render(); return true; }
@@ -9411,6 +9426,52 @@ function onArlClick(a, act, id){
     case 'arl-none': U.sel = []; saveUI(); render(); return true;
     case 'arl-add': if (areaById(id)) openEditor(null, { areas:[id], sched:'pool' }); return true;
     case 'arl-done': U.done[id] = !U.done[id]; render(); return true;
+  }
+  return false;
+}
+/* ================= 3.95: the admin decides the workers' briefing; the Alan tab for workers; Sera / Bahçe area groups =================
+   - DB.settings.brief.on (the card at all) and .speak (read aloud) are set by the admin in Ayarlar and go to every worker's phone with
+     the farm settings; a worker's own briefing preferences cannot turn them back on;
+   - workers get the Alan tab too: the open tasks of the areas they pick, no adding;
+   - the area editor offers the two groups Sera and Bahçe as chips (besides any group typed by hand); Ayarlar › Alanlar can split
+     all areas by their kind in one tap; in the Alan tab a group label picks the whole group. */
+var WB_ACTS = ['wb-on', 'wb-speak', 'wb-set', 'grp-auto', 'arl-grp'];
+var GRP_SERA = 'Sera', GRP_BAHCE = 'Bahçe';
+function grpOfKind(k){ return k === 'muz' || k === 'cilek' || k === 'sebze' ? GRP_SERA : k === 'bahce' || k === 'tarla' ? GRP_BAHCE : ''; }
+/* the admin's switches in Ayarlar */
+function wbSection(){
+  var P = briefPrefs(), seg = function(act, on){ return '<div class="seg full" role="group">' + [[1, 'br_on'], [0, 'br_off']].map(function(o){ return '<button data-act="' + act + '" data-v="' + o[0] + '" aria-pressed="' + ((on ? 1 : 0) === o[0]) + '">' + esc(t(o[1])) + '</button>'; }).join('') + '</div>'; };
+  var it = function(act, icn, t1, t2){ return '<button class="item click btnitem" data-act="' + act + '"><span class="lead">' + ic(icn) + '</span><span class="grow"><span class="t1">' + esc(t1) + '</span><span class="t2">' + esc(t2) + '</span></span><span class="trail">' + ic('chevR') + '</span></button>'; };
+  return '<section class="sec"><h2>' + esc(t('wb_sec')) + '</h2><p class="hint">' + esc(t('wb_sub')) + '</p><div class="group">'
+    + '<div class="item"><div class="field grow"><span class="flabel">' + esc(t('wb_on')) + '</span>' + seg('wb-on', P.on) + '<p class="hint">' + esc(t('wb_on_hint')) + '</p></div></div>'
+    + (P.on ? '<div class="item"><div class="field grow"><span class="flabel">' + esc(t('wb_speak')) + '</span>' + seg('wb-speak', P.speak) + '<p class="hint">' + esc(t('wb_speak_hint')) + '</p></div></div>' + it('wb-set', 'sliders', t('wb_set'), t('wb_set_sub')) : '')
+    + '</div></section>';
+}
+/* Ayarlar › Alanlar: split every area into Sera / Bahçe by its kind, in one tap, while no area has a group yet */
+function grpAutoHint(){
+  if (areaGroups().length || DB.areas.length < 2) return '';
+  return '<div class="sample" style="background:var(--leaf-soft)">' + ic('layers', 'sm') + '<span style="flex:1;min-width:0">' + esc(t('grp_auto_hint')) + '</span><button class="btn sm" data-act="grp-auto">' + esc(t('grp_auto')) + '</button></div>';
+}
+function grpAuto(){
+  var s = 0, b = 0; snap();
+  DB.areas.forEach(function(a){ var g = grpOfKind(a.kind); if (!g) return; a.grp = g; if (g === GRP_SERA) s++; else b++; });
+  commit(); toast(t('grp_auto_done', { s:s, b:b }), true);
+}
+function onWbClick(a, act, id){
+  if (WB_ACTS.indexOf(act) < 0) return false;
+  if (act === 'arl-grp'){
+    if (isV()) return true;
+    var U = arlUI(), ids = DB.areas.filter(function(x){ return x.grp === a.dataset.g; }).map(function(x){ return x.id; });
+    var all = ids.length && ids.every(function(x){ return U.sel.indexOf(x) >= 0; });
+    U.sel = all ? U.sel.filter(function(x){ return ids.indexOf(x) < 0; }) : U.sel.concat(ids.filter(function(x){ return U.sel.indexOf(x) < 0; }));
+    saveUI(); render(); return true;
+  }
+  if (ROLE === 'worker' || isV()) return true;
+  switch (act){
+    case 'wb-on': briefSet('on', a.dataset.v === '1'); render(); return true;
+    case 'wb-speak': briefSet('speak', a.dataset.v === '1'); render(); return true;
+    case 'wb-set': openBriefSettings(); return true;
+    case 'grp-auto': grpAuto(); return true;
   }
   return false;
 }
@@ -9537,9 +9598,10 @@ function viewMore(){
   const it = (act, icn, t1, t2, danger) => '<button class="item click btnitem' + (danger ? ' dangerous' : '') + '" data-act="' + act + '"><span class="lead">' + ic(icn) + '</span><span class="grow"><span class="t1">' + esc(t1) + '</span><span class="t2">' + esc(t2) + '</span></span><span class="trail">' + ic('chevR') + '</span></button>';
   let h = band({ title:t('settings'), back:true, noGear:true }) + '<div class="page">';
   h += '<section class="sec"><div class="sec-h"><h2>' + esc(t('areas')) + '</h2><button class="linkbtn" data-act="new-area">' + ic('plus', 'sm') + esc(t('add_area')) + '</button></div><p class="hint">' + esc(t('areas_sub')) + '</p><div class="group">'
-    + (DB.areas.length ? areaBlocks().map(b => (b.g ? '<button class="item click btnitem grph" data-act="grp-edit" data-g="' + esc(b.g) + '"><span class="lead">' + ic('layers') + '</span><span class="grow"><span class="t1">' + esc(b.g) + '</span><span class="t2">' + esc(t('n_areas', { n:b.areas.length })) + '</span></span><span class="trail">' + ic('edit', 'sm') + '</span></button>' : (areaGroups().length ? '<div class="item grph"><span class="grow"><span class="t2">' + esc(t('other_areas')) + '</span></span></div>' : '')) + b.areas.map(a => areaItem(a, !!b.g)).join('')).join('') : '<div class="item"><span class="grow"><span class="t2">' + esc(t('no_areas')) + '</span></span></div>') + '</div></section>';
+    + (DB.areas.length ? areaBlocks().map(b => (b.g ? '<button class="item click btnitem grph" data-act="grp-edit" data-g="' + esc(b.g) + '"><span class="lead">' + ic('layers') + '</span><span class="grow"><span class="t1">' + esc(b.g) + '</span><span class="t2">' + esc(t('n_areas', { n:b.areas.length })) + '</span></span><span class="trail">' + ic('edit', 'sm') + '</span></button>' : (areaGroups().length ? '<div class="item grph"><span class="grow"><span class="t2">' + esc(t('other_areas')) + '</span></span></div>' : '')) + b.areas.map(a => areaItem(a, !!b.g)).join('')).join('') : '<div class="item"><span class="grow"><span class="t2">' + esc(t('no_areas')) + '</span></span></div>') + '</div>' + grpAutoHint() + '</section>';
   h += '<section class="sec"><div class="sec-h"><h2>' + esc(t('st_team_sec')) + '</h2><button class="linkbtn" data-act="new-staff">' + ic('userPlus', 'sm') + esc(t('add_staff')) + '</button></div><div class="group">'
     + it('go-team', 'users', t('st_team'), DB.staff.length || DB.teams.length ? t('team_sub', { n:DB.staff.length, t:DB.teams.length }) : t('st_team_sub')) + '</div></section>';
+  h += wbSection();
   h += '<section class="sec"><h2>' + esc(t('work')) + '</h2><div class="group">'
     + '<div class="item"><div class="field grow"><label for="sFarm">' + esc(t('farm_name')) + '</label><input class="inp" id="sFarm" value="' + esc(S.farm) + '" placeholder="' + esc(t('farm_ph')) + '" maxlength="40" autocomplete="off"></div></div>'
     + '<div class="item"><div class="field grow"><span class="flabel">' + esc(t('workdays')) + '</span><div class="wdays">' + NM().dshort.map((d, i) => '<button data-act="wd" data-i="' + i + '" aria-pressed="' + (!!S.workdays[i]) + '" aria-label="' + esc(NM().days[i]) + '">' + esc(capFr(d).replace('.', '')) + '</button>').join('') + '</div></div></div>'
@@ -9913,7 +9975,7 @@ function openAreaEditor(a, from){
       + (isNew || !n ? '' : '<p class="hint">' + esc(t('area_del_note', { n })) + '</p>') + stampLine(isNew ? null : a),
     foot:(isNew ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="area-del" data-id="' + a.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="area-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }) });
 }
-function afGrps(st){ const gs = areaGroups(); return gs.length ? qchip('af-grp', '', esc(t('grp_none')), !st.grp) + gs.map(g => qchip('af-grp', g, ic('layers', 'xs') + esc(g), st.grp === g)).join('') : ''; }
+function afGrps(st){ const gs = [GRP_SERA, GRP_BAHCE].concat(areaGroups().filter(g => g !== GRP_SERA && g !== GRP_BAHCE)); return qchip('af-grp', '', esc(t('grp_none')), !st.grp) + gs.map(g => qchip('af-grp', g, ic('layers', 'xs') + esc(g), st.grp === g)).join(''); }
 function openGroupEditor(g){
   const n = DB.areas.filter(a => a.grp === g).length;
   openSheet({ state:{ g, name:g }, render:() => ({ title:t('grp_edit'),
@@ -11094,6 +11156,8 @@ function onClick(e){
   if (onChatClick(a, act, id)) return;
   if (onBriefClick(a, act)) return;
   if (isV()){ if (V_OK.indexOf(act) < 0) return; if (vRun(() => onBooksClick(a, act, id, sh, st))) return; }
+  if (isW() && ARL_ACTS.indexOf(act) >= 0 && onArlClick(a, act, id)) return;
+  if (isW() && act === 'arl-grp' && onWbClick(a, act, id)) return;
   if (isW() && W_OK.indexOf(act) < 0 && act !== 'back') return;
   if (!isW() && onBooksClick(a, act, id, sh, st)) return;
   if (!isW() && !isV() && onDictClick(a, act)) return;
@@ -11505,7 +11569,7 @@ function init(){
   window.addEventListener('pagehide', () => { if (ROLE === 'admin' && dirty) pushNow(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { SY:{ arl:arlUI, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { SY:{ arl:arlUI, brief:briefPrefs, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
