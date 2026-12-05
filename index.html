@@ -1573,6 +1573,28 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .ntta{min-height:180px;resize:vertical;font:inherit;line-height:1.45}
 .rstamp{margin:10px 0 0;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
 .dlrow .rst{display:block;font-size:11px;color:var(--muted)}
+.arlpick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
+.arlpick .arlg{flex-basis:100%;display:flex;align-items:center;gap:6px;font:600 12.5px var(--body);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
+.arlpick .arlg .ic{width:14px;height:14px}
+.arlpick .chip .n{font:600 12px var(--mono);background:var(--leaf-soft);color:var(--leaf);border-radius:10px;padding:1px 7px;margin-right:-5px}
+.arlpick .chip[aria-pressed="true"] .n{background:rgba(255,255,255,.22);color:var(--leaf-ink)}
+.arlpick .chip .n.bad{background:var(--bad-soft,#fde8e8);color:var(--bad)}
+.arlpick .chip[aria-pressed="true"] .n.bad{background:rgba(255,255,255,.22);color:var(--leaf-ink)}
+.arlpick .arlall{display:inline-flex;gap:12px;margin-left:4px}
+.arlsec{margin:0 0 22px}
+.arlh{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.arlh h2{font-size:19px;flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+.arlh h2 span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arlh h2 .ic{color:var(--leaf);flex:none}
+.arlh .aside{font-size:13px;color:var(--muted);white-space:nowrap}
+.arlh .btn.sm{flex:none}
+.arlp{display:flex;align-items:center;gap:6px;font:600 13px var(--body);color:var(--muted);margin:10px 0 2px}
+.arlp .ic{width:14px;height:14px}
+.arlp.p2{color:var(--bad)}
+.arlp.p1{color:var(--warn,#b7791f)}
+.arlp .n{font:500 12px var(--mono)}
+.arlempty{margin:4px 0 8px}
+.arldone{margin-top:6px}
 </style>
 </head>
 <body>
@@ -1875,6 +1897,10 @@ tr:{
   adv_tl_notes:"Notlar okunuyor",
   rec_t:"Girildi: {d}", rec_u:"Değiştirildi: {d}", rec_nostamp:"Giriş tarihi kayıtlı değil (3.93’ten önce girilmiş kayıt).",
   cl_merged:"Başka bir cihazın kayıtları birleştirildi",
+  nav_areas:"Alan", arl_title:"Alan görevleri", arl_sub:"{n} alan seçili · {m} açık görev",
+  arl_intro:"Görmek istediğiniz alanları seçin. Her alanın görevleri acil, önemli, normal sırasıyla listelenir; bir alana girince yapılacakları buradan ekleyin.",
+  arl_pick:"Yukarıdan bir veya birkaç alan seçin.", arl_add:"Görev ekle", arl_empty:"Bu alan için açık görev yok.", arl_clear:"Açık görev yok", arl_done_n:"{n} tamamlanan",
+  st_team:"Ekip ve personel", st_team_sub:"Personel, ekipler, izinler ve haftalık görünüm", st_team_sec:"Ekip",
   dl_tab:"Dallar", dl_title:"Seralardaki dallar", dl_intro:"Her seradaki muz dalı: son sayım + sonradan bağlananlar − Hasat'ta kesilenler. Sayım, o günün kesiminden sonra yapılmış sayılır.",
   dl_no_areas:"Muz serası yok. Ayarlar › Alanlar'da seranın türünü “Muz serası” seçin.", dl_total:"Tüm seralarda, {d} itibarıyla", dl_unit:"dal",
   dl_none:"Henüz sayım yok", dl_line_c:"Sayım {d}: {n}", dl_line_nc:"Sayım yok", dl_line_b:"+{n} bağlandı", dl_line_k:"−{n} kesildi",
@@ -2406,7 +2432,7 @@ var EXP_CATS = [['mazot','fuel'], ['arac','truck'], ['yiyecek','food'], ['maas',
 var INC_CATS = [['satis','basket'], ['destek','gift'], ['diger','dots']];
 var PRODS = ['Muz', 'Çilek', 'Avokado', 'Kivi', 'Ceviz', 'Domates', 'Biber'];
 var PROD_COL = { 'Muz':'#e3b021', 'Çilek':'#d9465a', 'Avokado':'#4f7d2c', 'Kivi':'#8a9a2b', 'Ceviz':'#8a5a3b', 'Domates':'#e0533a', 'Biber':'#2f9e5b' };
-var PAGE_TABS = ['more', 'fin', 'debt', 'harv', 'hstat', 'fx', 'ai', 'adv', 'chat', 'jr', 'jrt', 'map', 'mapl', 'mapz', 'hacc', 'dal', 'fc', 'notes'];
+var PAGE_TABS = ['team', 'more', 'fin', 'debt', 'harv', 'hstat', 'fx', 'ai', 'adv', 'chat', 'jr', 'jrt', 'map', 'mapl', 'mapz', 'hacc', 'dal', 'fc', 'notes'];
 /* yevmiye (day wages) can be booked to a section of the farm: Muz, Çilek, Bahçe, Kuz… (br) */
 /* expense sub-items (br): the section a day wage is booked to, the supplier of fertiliser, the vehicle… */
 var SUBS = {
@@ -3033,6 +3059,7 @@ function onBooksClick(a, act, id, sh, st){
   if (!isV() && onHAccClick(a, act, id)) return true;
   if (!isV() && onDalClick(a, act, id, sh, st)) return true;
   if (onNotesClick(a, act, id, sh, st)) return true;
+  if (onArlClick(a, act, id)) return true;
   if (!isV() && onFcClick(a, act)) return true;
   if (!isV() && onDebtClick(a, act, id, sh, st)) return true;
   if (act === 'go-tasks'){ closeDrawer(); closeAllSheets(); UI.preview = ''; setTab(UI.taskTab || 'today'); return true; }
@@ -8345,7 +8372,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.93';
+const VERSION = '3.94';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -8536,9 +8563,9 @@ function load(){
   let u = {};
   try { u = JSON.parse(localStorage.getItem(UIKEY) || '{}') || {}; } catch (e) {}
   const td = today();
-  UI = { tab:['today','plan','tasks','team','pay'].includes(u.tab) ? u.tab : 'today', prevTab:'today', planMode:['day','week','month'].includes(u.planMode) ? u.planMode : 'week',
+  UI = { tab:['today','plan','tasks','arl','pay'].includes(u.tab) ? u.tab : 'today', prevTab:'today', planMode:['day','week','month'].includes(u.planMode) ? u.planMode : 'week',
     area:u.area || '', team:u.team || '', tf:Object.assign({ q:'', st:'open', cat:'', area:'', staff:'', team:'', by:'date' }, u.tf || {}), lastCat:u.lastCat || 'bakim',
-    cursor:td, limit:60, scroll:{}, pz:{ mode:u.pzMode === 'ledger' ? 'ledger' : 'roll', day:td, ym:td.slice(0, 7) } };
+    cursor:td, limit:60, scroll:{}, pz:{ mode:u.pzMode === 'ledger' ? 'ledger' : 'roll', day:td, ym:td.slice(0, 7) }, arl:{ sel:Array.isArray(u.arlSel) ? u.arlSel : [], done:{} } };
   UI.tf.q = '';
   UI.area = validAreaF(UI.area); UI.tf.area = validAreaF(UI.tf.area); if (['date','staff','team','area'].indexOf(UI.tf.by) < 0) UI.tf.by = 'date';
   if (UI.team && !DB.teams.some(a => a.id === UI.team)) UI.team = '';
@@ -8547,7 +8574,7 @@ function saveLocal(){ try { localStorage.setItem(KEY, JSON.stringify(DB)); } cat
 /* every change by the owner is also queued for the cloud */
 function autoAttRun(){ if (autoAtt()){ saveLocal(); if (ROLE === 'admin') schedulePush(); } }
 function save(){ autoAtt(); stampDB(); saveLocal(); if (ROLE === 'admin') schedulePush(); else REV++; }
-function saveUI(){ try { localStorage.setItem(UIKEY, JSON.stringify({ tab:PAGE_TABS.indexOf(UI.tab) >= 0 ? UI.prevTab : UI.tab, planMode:UI.planMode, area:UI.area, team:UI.team, tf:UI.tf, lastCat:UI.lastCat, pzMode:UI.pz.mode })); } catch (e) {} }
+function saveUI(){ try { localStorage.setItem(UIKEY, JSON.stringify({ tab:PAGE_TABS.indexOf(UI.tab) >= 0 ? UI.prevTab : UI.tab, planMode:UI.planMode, area:UI.area, team:UI.team, tf:UI.tf, lastCat:UI.lastCat, pzMode:UI.pz.mode, arlSel:(UI.arl || {}).sel || [] })); } catch (e) {} }
 function snap(){ undoSnap = JSON.stringify(DB); }
 function undo(){ if (!undoSnap) return; try { const d = normalizeDB(JSON.parse(undoSnap)); if (d) DB = d; } catch (e) {} undoSnap = null; closeAllSheets(); commit(); hideToast(); }
 function commit(){ save(); render(); refreshSheets(); }
@@ -8985,7 +9012,7 @@ function render(){
   v.classList.toggle('fixed', !isW() && UI.tab === 'plan' && UI.planMode === 'week');
   v.classList.toggle('chatv', UI.tab === 'chat' && !!UI.chatOpen && chatOn());
   v.classList.toggle('mapv', (UI.tab === 'map' || (UI.tab === 'mapz' && !!UI.mpz)) && !isW() && !isV());
-  v.innerHTML = isV() ? vRun(() => UI.tab === 'fin' ? viewFin() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'fx' ? viewFx() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : viewHarv()) : UI.tab === 'chat' ? viewChat() : isW() ? (UI.tab === 'plan' ? viewWPlan() : UI.tab === 'team' ? viewWTeam() : viewWToday()) : UI.tab === 'today' ? viewToday() : UI.tab === 'plan' ? viewPlan() : UI.tab === 'tasks' ? viewTasks() : UI.tab === 'team' ? viewTeam() : UI.tab === 'pay' ? viewPay() : UI.tab === 'fin' ? viewFin() : UI.tab === 'harv' ? viewHarv() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'debt' ? viewDebts() : UI.tab === 'fx' ? viewFx() : UI.tab === 'adv' ? viewAdv() : UI.tab === 'ai' ? viewAI() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : UI.tab === 'hacc' ? viewHAcc() : UI.tab === 'dal' ? viewDal() : UI.tab === 'fc' ? viewFc() : UI.tab === 'notes' ? viewNotes() : UI.tab === 'map' ? viewMap() : UI.tab === 'mapz' ? viewMapZoom() : UI.tab === 'mapl' ? viewMapList() : viewMore();
+  v.innerHTML = isV() ? vRun(() => UI.tab === 'fin' ? viewFin() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'fx' ? viewFx() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : viewHarv()) : UI.tab === 'chat' ? viewChat() : isW() ? (UI.tab === 'plan' ? viewWPlan() : UI.tab === 'team' ? viewWTeam() : viewWToday()) : UI.tab === 'today' ? viewToday() : UI.tab === 'plan' ? viewPlan() : UI.tab === 'tasks' ? viewTasks() : UI.tab === 'arl' ? viewAreaTasks() : UI.tab === 'team' ? viewTeam() : UI.tab === 'pay' ? viewPay() : UI.tab === 'fin' ? viewFin() : UI.tab === 'harv' ? viewHarv() : UI.tab === 'hstat' ? viewHStat() : UI.tab === 'debt' ? viewDebts() : UI.tab === 'fx' ? viewFx() : UI.tab === 'adv' ? viewAdv() : UI.tab === 'ai' ? viewAI() : UI.tab === 'jr' ? viewJr() : UI.tab === 'jrt' ? viewJrT() : UI.tab === 'hacc' ? viewHAcc() : UI.tab === 'dal' ? viewDal() : UI.tab === 'fc' ? viewFc() : UI.tab === 'notes' ? viewNotes() : UI.tab === 'map' ? viewMap() : UI.tab === 'mapz' ? viewMapZoom() : UI.tab === 'mapl' ? viewMapList() : viewMore();
   v.scrollTop = UI.scroll[UI.tab] || 0;
   renderTabbar(); renderFab();
   const nb = $('#boardWrap');
@@ -9005,13 +9032,13 @@ function render(){
 function renderTabbar(){
   const hv = UI.tab === 'harv' || UI.tab === 'hstat' || UI.tab === 'dal' || UI.tab === 'fc';
   const jrt = (UI.tab === 'jr' || UI.tab === 'jrt') && !isW(), mpt = (UI.tab === 'map' || UI.tab === 'mapl' || UI.tab === 'mapz') && !isW() && !isV(), ait = (UI.tab === 'ai' || UI.tab === 'adv') && !isW() && !isV();
-  const tabs = ait ? [['adv','spark','adv_tab'],['ai','inbox','ai_tab_entry']] : mpt ? [['mapz','expand','mz_tab'],['map','map','mp_tab_map'],['mapl','greenhouse','mp_tab_list']] : jrt ? [['jr','greenhouse','jr_tab_areas'],['jrt','calendar','jr_tab_dates']] : isV() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['fin','wallet','bk_fin']] : hv && !isW() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['dal','sprout','dl_tab'],['fc','trend','fc_tab']] : (UI.tab === 'fin' || UI.tab === 'debt' || UI.tab === 'hacc') && !isW() ? (isV() ? [['fin','wallet','bk_fin'],['debt','bank','dt_nav']] : [['fin','wallet','bk_fin'],['hacc','users','ha_tab'],['debt','bank','dt_nav']]) : UI.tab === 'fx' && !isW() ? [] : isW() ? [['today','sun','nav_today'],['plan','calendar','w_nav_plan'],['team','users','w_nav_team']] : [['today','sun','nav_today'],['plan','calendar','nav_plan'],['tasks','tasks','nav_tasks'],['team','users','nav_team'],['pay','clip','nav_pay']];
+  const tabs = ait ? [['adv','spark','adv_tab'],['ai','inbox','ai_tab_entry']] : mpt ? [['mapz','expand','mz_tab'],['map','map','mp_tab_map'],['mapl','greenhouse','mp_tab_list']] : jrt ? [['jr','greenhouse','jr_tab_areas'],['jrt','calendar','jr_tab_dates']] : isV() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['fin','wallet','bk_fin']] : hv && !isW() ? [['harv','basket','hv_title'],['hstat','chart','hs_nav'],['dal','sprout','dl_tab'],['fc','trend','fc_tab']] : (UI.tab === 'fin' || UI.tab === 'debt' || UI.tab === 'hacc') && !isW() ? (isV() ? [['fin','wallet','bk_fin'],['debt','bank','dt_nav']] : [['fin','wallet','bk_fin'],['hacc','users','ha_tab'],['debt','bank','dt_nav']]) : UI.tab === 'fx' && !isW() ? [] : isW() ? [['today','sun','nav_today'],['plan','calendar','w_nav_plan'],['team','users','w_nav_team']] : [['today','sun','nav_today'],['plan','calendar','nav_plan'],['tasks','tasks','nav_tasks'],['arl','greenhouse','nav_areas'],['pay','clip','nav_pay']];
   $('#tabbar').classList.toggle('w4', tabs.length === 4); $('#tabbar').classList.toggle('w3', tabs.length === 3); $('#tabbar').classList.toggle('w2', tabs.length === 2); $('#tabbar').style.display = tabs.length ? '' : 'none';
   $('#tabbar').innerHTML = tabs.map(([id, icn, k]) => '<button class="tab" data-act="tab" data-tab="' + id + '"' + (UI.tab === id ? ' aria-current="page"' : '') + '><span class="pill">' + ic(icn) + '</span><span>' + esc(t(k)) + '</span></button>').join('');
 }
 function renderFab(){
   const f = $('#fab');
-  if (isW() || isV() || PAGE_TABS.indexOf(UI.tab) >= 0 || UI.tab === 'pay'){ f.hidden = true; return; }
+  if (isW() || isV() || (PAGE_TABS.indexOf(UI.tab) >= 0 && UI.tab !== 'team') || UI.tab === 'pay'){ f.hidden = true; return; }
   f.hidden = false;
   const staff = UI.tab === 'team';
   f.classList.toggle('compact', UI.tab === 'plan');
@@ -9323,10 +9350,74 @@ function groupedResults(list, by, td){
 }
 
 /* ----- Team ----- */
+/* ================= 3.94 Görevler › Alan: the tasks of each greenhouse or field, the areas chosen one by one =================
+   The farmer picks the areas he wants to see (kept on the phone); each chosen area lists its open tasks, urgent first, then
+   important, then the rest (within a level: overdue, dated, waiting), with a button to add a task for that area right there
+   (a waiting-list task, so it needs no date). Ekip moved from this tab bar to Ayarlar. */
+var ARL_ACTS = ['arl-sel', 'arl-all', 'arl-none', 'arl-add', 'arl-done', 'go-team'];
+function arlUI(){
+  if (!UI.arl || typeof UI.arl !== 'object') UI.arl = { sel:[], done:{} };
+  UI.arl.sel = (Array.isArray(UI.arl.sel) ? UI.arl.sel : []).filter(function(id){ return !!areaById(id); });
+  if (!UI.arl.done || typeof UI.arl.done !== 'object') UI.arl.done = {};
+  return UI.arl;
+}
+function arlTasks(aid){ return DB.tasks.filter(function(x){ return (x.areas || []).indexOf(aid) >= 0; }); }
+/* urgent first, then important; within a level what presses first: overdue, dated, waiting */
+function byPrioWhen(a, b){ return ((+b.prio || 0) - (+a.prio || 0)) || byWhen(a, b); }
+function viewAreaTasks(){
+  var U = arlUI(), td = today(), blocks = areaBlocks();
+  var openSel = 0; U.sel.forEach(function(id){ openSel += arlTasks(id).filter(function(x){ return x.status !== 'done'; }).length; });
+  var h = band({ title:t('arl_title'), sub:DB.areas.length ? '<span>' + esc(U.sel.length ? t('arl_sub', { n:U.sel.length, m:openSel }) : t('n_areas', { n:DB.areas.length })) + '</span>' : '' }) + '<div class="page arl">';
+  if (!DB.areas.length) return h + emptyCard(t('areas'), t('no_areas'), '<button class="btn primary" data-act="new-area">' + ic('plus', 'sm') + esc(t('add_area')) + '</button>', 'greenhouse') + '</div>';
+  h += '<p class="hint" style="margin-top:0">' + esc(t('arl_intro')) + '</p>';
+  h += '<div class="arlpick" role="group" aria-label="' + esc(t('areas')) + '">';
+  blocks.forEach(function(b){
+    if (b.g) h += '<span class="arlg">' + ic('layers', 'sm') + esc(b.g) + '</span>';
+    b.areas.forEach(function(a){
+      var on = U.sel.indexOf(a.id) >= 0, open = arlTasks(a.id).filter(function(x){ return x.status !== 'done'; }), urg = open.some(function(x){ return x.prio === 2 || isOverdue(x, td); });
+      h += '<button class="chip" data-act="arl-sel" data-id="' + a.id + '" aria-pressed="' + on + '">' + esc(a.name) + (open.length ? '<span class="n' + (urg ? ' bad' : '') + '">' + open.length + '</span>' : '') + '</button>';
+    });
+  });
+  h += '<span class="arlall"><button class="linkbtn tiny" data-act="arl-all">' + esc(t('sel_all')) + '</button>' + (U.sel.length ? '<button class="linkbtn tiny" data-act="arl-none">' + esc(t('sel_none')) + '</button>' : '') + '</span></div>';
+  if (!U.sel.length) return h + emptyCard('', t('arl_pick'), '', 'greenhouse') + '</div>';
+  blocks.forEach(function(b){ b.areas.forEach(function(a){ if (U.sel.indexOf(a.id) >= 0) h += arlSection(a, td); }); });
+  return h + '</div>';
+}
+function arlSection(a, td){
+  var U = arlUI(), all = arlTasks(a.id), open = all.filter(function(x){ return x.status !== 'done'; }).sort(byPrioWhen);
+  var done = all.filter(function(x){ return x.status === 'done'; }).sort(function(p, q){ return (q.doneAt || q.date) < (p.doneAt || p.date) ? -1 : (q.doneAt || q.date) > (p.doneAt || p.date) ? 1 : 0; });
+  var kind = AREA_KINDS.filter(function(k){ return k[0] === a.kind; })[0] || AREA_KINDS[AREA_KINDS.length - 1];
+  var h = '<section class="arlsec" data-id="' + a.id + '"><div class="arlh"><h2>' + ic(kind[1], 'sm') + '<span>' + esc(a.name) + '</span></h2><span class="aside">' + esc(open.length ? t('open_n', { n:open.length }) : t('arl_clear')) + '</span>'
+    + '<button class="btn sm primary" data-act="arl-add" data-id="' + a.id + '">' + ic('plus', 'sm') + esc(t('arl_add')) + '</button></div>';
+  if (!open.length) h += '<p class="hint arlempty">' + esc(t('arl_empty')) + '</p>';
+  else {
+    var levels = [2, 1, 0].map(function(p){ return { p:p, list:open.filter(function(x){ return (+x.prio || 0) === p; }) }; }).filter(function(l){ return l.list.length; });
+    levels.forEach(function(l){
+      if (levels.length > 1) h += '<div class="arlp p' + l.p + '">' + ic('flag', 'sm') + esc(t('prio' + l.p)) + ' <span class="n">' + l.list.length + '</span></div>';
+      h += cards(l.list, { date:true });
+    });
+  }
+  if (done.length) h += '<button class="linkbtn tiny arldone" data-act="arl-done" data-id="' + a.id + '" aria-expanded="' + !!U.done[a.id] + '">' + ic(U.done[a.id] ? 'chevD' : 'chevR', 'sm') + esc(t('arl_done_n', { n:done.length })) + '</button>' + (U.done[a.id] ? cards(done.slice(0, 20), { date:true }) : '');
+  return h + '</section>';
+}
+function onArlClick(a, act, id){
+  if (ARL_ACTS.indexOf(act) < 0) return false;
+  if (act === 'go-team'){ closeDrawer(); closeAllSheets(); UI.preview = ''; UI.teamBack = UI.tab === 'more' ? 'more' : ''; setTab('team'); return true; }
+  if (isW() || isV()) return true;
+  var U = arlUI();
+  switch (act){
+    case 'arl-sel': { var i = U.sel.indexOf(id); if (i >= 0) U.sel.splice(i, 1); else U.sel.push(id); saveUI(); render(); return true; }
+    case 'arl-all': U.sel = DB.areas.map(function(x){ return x.id; }); saveUI(); render(); return true;
+    case 'arl-none': U.sel = []; saveUI(); render(); return true;
+    case 'arl-add': if (areaById(id)) openEditor(null, { areas:[id], sched:'pool' }); return true;
+    case 'arl-done': U.done[id] = !U.done[id]; render(); return true;
+  }
+  return false;
+}
 function viewTeam(){
   const td = today(), a = weekStart(td), days = [0,1,2,3,4,5,6].map(i => addDays(a, i));
   const act = DB.staff.filter(s => s.active), ina = DB.staff.filter(s => !s.active);
-  let h = band({ title:t('nav_team'), sub:DB.staff.length ? '<span>' + esc(t('team_sub', { n:DB.staff.length, t:DB.teams.length })) + '</span>' : '', acts:'<button class="bbtn" data-act="new-team" aria-label="' + esc(t('add_team')) + '">' + ic('usersPlus') + '</button>' });
+  let h = band({ title:t('nav_team'), back:true, noGear:true, sub:DB.staff.length ? '<span>' + esc(t('team_sub', { n:DB.staff.length, t:DB.teams.length })) + '</span>' : '', acts:'<button class="bbtn" data-act="new-team" aria-label="' + esc(t('add_team')) + '">' + ic('usersPlus') + '</button>' });
   h += '<div class="page">';
   if (!DB.staff.length && !DB.teams.length) return h + emptyCard(t('empty_team'), t('empty_team_text'), '<button class="btn primary" data-act="new-staff">' + ic('userPlus', 'sm') + esc(t('add_staff')) + '</button><button class="btn" data-act="new-team">' + ic('usersPlus', 'sm') + esc(t('add_team')) + '</button>', 'users') + '</div>';
   if (!DB.teams.length) h += '<div class="sample" style="background:var(--leaf-soft)">' + ic('info', 'sm') + '<span style="flex:1;min-width:0">' + esc(t('no_teams_hint')) + '</span><button class="btn sm" data-act="new-team">' + esc(t('add_team')) + '</button></div>';
@@ -9447,6 +9538,8 @@ function viewMore(){
   let h = band({ title:t('settings'), back:true, noGear:true }) + '<div class="page">';
   h += '<section class="sec"><div class="sec-h"><h2>' + esc(t('areas')) + '</h2><button class="linkbtn" data-act="new-area">' + ic('plus', 'sm') + esc(t('add_area')) + '</button></div><p class="hint">' + esc(t('areas_sub')) + '</p><div class="group">'
     + (DB.areas.length ? areaBlocks().map(b => (b.g ? '<button class="item click btnitem grph" data-act="grp-edit" data-g="' + esc(b.g) + '"><span class="lead">' + ic('layers') + '</span><span class="grow"><span class="t1">' + esc(b.g) + '</span><span class="t2">' + esc(t('n_areas', { n:b.areas.length })) + '</span></span><span class="trail">' + ic('edit', 'sm') + '</span></button>' : (areaGroups().length ? '<div class="item grph"><span class="grow"><span class="t2">' + esc(t('other_areas')) + '</span></span></div>' : '')) + b.areas.map(a => areaItem(a, !!b.g)).join('')).join('') : '<div class="item"><span class="grow"><span class="t2">' + esc(t('no_areas')) + '</span></span></div>') + '</div></section>';
+  h += '<section class="sec"><div class="sec-h"><h2>' + esc(t('st_team_sec')) + '</h2><button class="linkbtn" data-act="new-staff">' + ic('userPlus', 'sm') + esc(t('add_staff')) + '</button></div><div class="group">'
+    + it('go-team', 'users', t('st_team'), DB.staff.length || DB.teams.length ? t('team_sub', { n:DB.staff.length, t:DB.teams.length }) : t('st_team_sub')) + '</div></section>';
   h += '<section class="sec"><h2>' + esc(t('work')) + '</h2><div class="group">'
     + '<div class="item"><div class="field grow"><label for="sFarm">' + esc(t('farm_name')) + '</label><input class="inp" id="sFarm" value="' + esc(S.farm) + '" placeholder="' + esc(t('farm_ph')) + '" maxlength="40" autocomplete="off"></div></div>'
     + '<div class="item"><div class="field grow"><span class="flabel">' + esc(t('workdays')) + '</span><div class="wdays">' + NM().dshort.map((d, i) => '<button data-act="wd" data-i="' + i + '" aria-pressed="' + (!!S.workdays[i]) + '" aria-label="' + esc(NM().days[i]) + '">' + esc(capFr(d).replace('.', '')) + '</button>').join('') + '</div></div></div>'
@@ -9972,12 +10065,12 @@ function parseBackup(text){
 
 /* ================= actions ================= */
 /* back from a page: Döviz kuru returns to the page it was opened from (Hasat, Gelir-Gider…) */
-function pageBack(){ if (UI.tab === 'fx' && UI.fxBack){ const b = UI.fxBack; UI.fxBack = ''; setTab(b); return; } setTab(UI.prevTab || 'today'); }
+function pageBack(){ if (UI.tab === 'fx' && UI.fxBack){ const b = UI.fxBack; UI.fxBack = ''; setTab(b); return; } if (UI.tab === 'team' && UI.teamBack){ const b2 = UI.teamBack; UI.teamBack = ''; setTab(b2); return; } setTab(UI.prevTab || 'today'); }
 function setTab(tab){
   const v = $('#view'); if (lastTab) UI.scroll[lastTab] = v.scrollTop;
   if (tab === UI.tab) UI.scroll[tab] = 0;
   if (PAGE_TABS.indexOf(tab) >= 0 && PAGE_TABS.indexOf(UI.tab) < 0) UI.prevTab = UI.tab;
-  if (['today', 'plan', 'tasks', 'team', 'pay'].indexOf(tab) >= 0) UI.taskTab = tab;
+  if (['today', 'plan', 'tasks', 'arl', 'pay'].indexOf(tab) >= 0) UI.taskTab = tab;
   if (tab === 'ai' || tab === 'adv') UI.aiTab = tab;
   UI.tab = tab; lastTab = null; saveUI(); render();
 }
@@ -10805,7 +10898,7 @@ function paintDrawer(){
   /* the AI assistant first: planning tasks, advice, forecasts and analysis */
   if (ROLE !== 'worker' && ROLE !== 'viewer') h += '<button class="ditem dai" data-act="go-ai" aria-pressed="' + (UI.tab === 'adv' || UI.tab === 'ai') + '"><span class="daiic">' + ic('spark') + '</span><span class="grow"><b>' + esc(t('adv_menu')) + '</b><small>' + esc(t('adv_menu_sub')) + '</small></span>' + ic('chevR', 'sm') + '</button>';
   if (ROLE !== 'worker' && ROLE !== 'viewer') h += dvMenuHTML();
-  if (ROLE !== 'worker' && ROLE !== 'viewer') h += '<span class="dsec">' + esc(t('bk_sec')) + '</span>' + item('go-tasks', 'tasks', t('dr_tasks'), t('dr_tasks_sub'), ' aria-pressed="' + (['today', 'plan', 'tasks', 'team', 'pay'].indexOf(UI.tab) >= 0) + '"') + item('go-fin', 'wallet', t('bk_fin'), t('bk_fin_sub'), ' aria-pressed="' + (UI.tab === 'fin' || UI.tab === 'debt') + '"') + item('go-harv', 'basket', t('hv_title'), t('hv_sub'), ' aria-pressed="' + (['harv', 'hstat', 'dal', 'fc'].indexOf(UI.tab) >= 0) + '"');
+  if (ROLE !== 'worker' && ROLE !== 'viewer') h += '<span class="dsec">' + esc(t('bk_sec')) + '</span>' + item('go-tasks', 'tasks', t('dr_tasks'), t('dr_tasks_sub'), ' aria-pressed="' + (['today', 'plan', 'tasks', 'arl', 'pay'].indexOf(UI.tab) >= 0) + '"') + item('go-fin', 'wallet', t('bk_fin'), t('bk_fin_sub'), ' aria-pressed="' + (UI.tab === 'fin' || UI.tab === 'debt') + '"') + item('go-harv', 'basket', t('hv_title'), t('hv_sub'), ' aria-pressed="' + (['harv', 'hstat', 'dal', 'fc'].indexOf(UI.tab) >= 0) + '"');
   /* the rest of the menu: everything that is not the farm's daily work */
   h += '<span class="dsec">' + esc(t('dv_more')) + '</span>';
   if (ROLE === 'viewer') h += item('go-jr', 'greenhouse', t('jr_nav'), t('jr_nav_sub_v'), ' aria-pressed="' + (UI.tab === 'jr' || UI.tab === 'jrt') + '"') + item('go-fx', 'fx', t('fx_nav'), t('fx_nav_sub'), ' aria-pressed="' + (UI.tab === 'fx') + '"');
@@ -11016,7 +11109,7 @@ function onClick(e){
     case 'undo': undo(); break;
     case 'task': openTask(id); break;
     case 'toggle': e.stopPropagation(); if (isW()){ const x = taskById(id); if (mineTask(x)) wSetStatus(id, x.status === 'done' ? 'todo' : 'done'); } else toggleDone(id); break;
-    case 'new-task': openEditor(null, Object.assign({}, a.dataset.staff ? { staff:[a.dataset.staff] } : {}, a.dataset.date ? { date:a.dataset.date } : {})); break;
+    case 'new-task': openEditor(null, Object.assign({}, UI.tab === 'arl' && arlUI().sel.length === 1 ? { areas:arlUI().sel.slice(), sched:'pool' } : {}, a.dataset.staff ? { staff:[a.dataset.staff] } : {}, a.dataset.date ? { date:a.dataset.date } : {})); break;
     case 'edit-task': { const x = taskById(id); if (x) openEditor(x); break; }
     case 'cell': openEditor(null, { staff:a.dataset.staff ? [a.dataset.staff] : [], date:a.dataset.date }); break;
     case 'staff': if (isW()) openWMember(id); else openStaff(id); break;
@@ -11412,7 +11505,7 @@ function init(){
   window.addEventListener('pagehide', () => { if (ROLE === 'admin' && dirty) pushNow(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { SY:{ m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { SY:{ arl:arlUI, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
