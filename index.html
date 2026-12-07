@@ -1532,6 +1532,9 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .fcafx{color:var(--muted)}
 .fcch .fcfac{width:84px;min-height:36px;padding:6px 10px}
 .fcafrow{display:grid;grid-template-columns:minmax(0,1fr) 78px 78px;gap:8px}
+.fcafrow.p3{grid-template-columns:minmax(0,1fr) 64px 64px 88px}
+.fcafrow .fcsel{padding:6px 6px;font-size:14px}
+.fcafrow.fcafh span:nth-child(4){font-size:11.5px;line-height:1.15}
 .fcafh span{font-size:12px;color:var(--muted);font-weight:700;text-align:center}
 .fcafrow .fcfac{width:auto}
 /* 3.87: the price of each month under the price field */
@@ -1870,6 +1873,7 @@ tr:{
   fc_fac_h:"Yaz katsayısı eğrinin dibini (Mayıs'ta bağlananlar, en kısa olgunlaşma), kış katsayısı tepesini (Kasım'da bağlananlar, en uzun) uzatır ya da kısaltır; aradaki aylar yumuşakça geçer. 1,1 = %10 daha uzun. Bu yılın katsayıları bu telefonda saklanır.",
   fc_af_l:"Seraya göre katsayı", fc_af_h:"Her seranın kendi yaz ve kış katsayısı, yılınkiyle çarpılır. Örneğin naylonu eski bir sera: kış 1,35, yaz (gölge atıldığı için) 1,1. Güneye bakan sera daha çabuk olgunlaşır (0,9 gibi). Boş = 1. Sera bilgisiyle diğer telefonlara da gider.",
   fc_ch_one:"{a}: yaz × {s}, kış × {w} (yıl × sera)", fc_ch_base:"Kesikli çizgi: katsayısız eğri.",
+  fc_f_p:"Eski naylon Tem–Ara", fc_f_p_no:"Yok", fc_f_p_h:"Eski naylon: Temmuz–Aralık arasında doğan salkımlar için ek çarpan (×1,2 ya da ×1,3). Eski naylon ışığı azaltır; yılın karanlık yarısında doğan salkımlar o kadar geç olgunlaşır. Yaz ve kış katsayılarıyla çarpılır.", fc_ch_p:"Tem–Ara doğanlar × {p} (eski naylon)",
   bk_title:"Otomatik yedek", bk_item:"Otomatik yedek (Google Drive + e-posta)",
   bk_about:"Uygulama haftada bir, kendiliğinden, bütün verilerin yedeğini Google Drive'ınızdaki “Mezra yedekleri” klasörüne kaydeder ve isterseniz e-posta ile de gönderir. Yedekler sizin Google hesabınızda durur; buradan geri yükleyebilirsiniz. Fotoğraflar yedeğe girmez.",
   bk_off:"Kurulmadı", bk_never:"Henüz yedek alınmadı", bk_last:"Son yedek: {d}", bk_failed:"son deneme başarısız", bk_next:"Sonraki otomatik yedek: {d} (o gün uygulama açılınca)",
@@ -4022,7 +4026,7 @@ async function advRunTool(name, i){
           kg_per_bunch_basis:FD.manKg ? 'typed by the farmer' : FD.defKg ? 'no past harvest with both kg and bunches: default ' + FC_KG_DEF + ' kg' : 'past harvests', currency:FD.cur, tl_per_currency:FD.rate > 0 ? advR(FD.rate) : undefined,
           overdue_bunches_written_to_the_next_days:FD.tot.warn > 0.5 ? advR0(FD.tot.warn) : undefined, long_overdue_bunches_left_out:FD.tot.old > 0.5 ? advR0(FD.tot.old) : undefined,
           months:FD.P.map(function(p){ return { month:p.k, from_today:p.part || undefined, will_grow:p.more || undefined, bunches:advR0(p.n), kg:advR0(p.kg), value_tl:FD.price > 0 ? advR0(p.tl) : undefined, value_fx:FD.price > 0 && FD.rate > 0 ? advR0(p.fx) : undefined }; }),
-          greenhouses:FD.sel.map(function(r){ return { name:r.a.name, greenhouse_ripening_factor:(function(g){ return g.s !== 1 || g.w !== 1 ? { summer:g.s, winter:g.w } : undefined; })(fcAreaFac(r.a)), bunches:advR0(r.n), kg:advR0(r.kg), overdue_bunches:r.warn > 0.5 ? advR0(r.warn) : undefined, last_record:r.rec || undefined, kg_cut_since_the_last_count_without_a_bunch_count:r.nodal > 0.5 ? advR0(r.nodal) : undefined,
+          greenhouses:FD.sel.map(function(r){ return { name:r.a.name, greenhouse_ripening_factor:(function(g){ return g.s !== 1 || g.w !== 1 || g.p !== 1 ? { summer:g.s, winter:g.w, old_plastic_bunches_born_july_to_december:g.p !== 1 ? g.p : undefined } : undefined; })(fcAreaFac(r.a)), bunches:advR0(r.n), kg:advR0(r.kg), overdue_bunches:r.warn > 0.5 ? advR0(r.warn) : undefined, last_record:r.rec || undefined, kg_cut_since_the_last_count_without_a_bunch_count:r.nodal > 0.5 ? advR0(r.nodal) : undefined,
             batches:r.batches.map(function(c){ return { date:c.d, kind:c.k === 'say' ? (c.more ? 'count (bunches above the known ones)' : 'count') : 'tied', bunches_left:advR0(c.left), cut_from:c.a, cut_to:c.b }; }),
             months:Object.keys(r.per).sort().map(function(k){ return { month:k, bunches:advR0(r.per[k].n), kg:advR0(r.per[k].kg) }; }) }; }),
           ripening_factor:{ summer:fcFac().s, winter:fcFac().w }, calendar:fcCalStats().map(function(r){ return 'tied in month ' + r.m + ' -> cut ' + r.wa.slice(5) + ' to ' + r.wb.slice(5) + ' (about ' + advR(r.mid) + ' months)'; }), calendar_note:'a smooth yearly curve fitted to the calendar the farmer gave (shortest for bunches born in early May, longest for early November), times his ripening factors (summer one at the bottom of the curve, winter one at its top, blended in between)' };
@@ -7583,19 +7587,26 @@ var FC_KEY = 'mezra-fc-v1', FC_KG_DEF = 30, FC_LATE = 14, FC_EXPIRE = 45, FC_RIP
    about 5 months). FC_MID ± FC_AMP days around day FC_PEAK of the year; the harvest of one day's bunches runs
    FC_HALF days either side of it. It is multiplied by the farmer's ripening factors: one for the bottom of the curve
    (summer, shortest ripening) and one for its top (winter, longest), blended smoothly in between; the factors of the
-   year (this phone) times those of the greenhouse (old plastic, facing north…, kept on the greenhouse). */
-var FC_MID = 129.98, FC_AMP = 22.61, FC_PEAK = 311, FC_HALF = 14.5, FC_FMIN = 0.5, FC_FMAX = 2;
+   year (this phone) times those of the greenhouse (old plastic, facing north…, kept on the greenhouse).
+   3.96: a third factor per greenhouse, p (fcp: 1, 1,2 or 1,3), for the bunches born from July to December: the old plastic lets
+   less light through in the dark half of the year, so those bunches ripen slower; it multiplies the delay and the spread of
+   every bunch born on or after 1 July. */
+var FC_MID = 129.98, FC_AMP = 22.61, FC_PEAK = 311, FC_HALF = 14.5, FC_FMIN = 0.5, FC_FMAX = 2, FC_P_FROM = 182, FC_P_OPTS = [1, 1.2, 1.3];
 /* a factor pair { s:summer (bottom), w:winter (top) }; a plain number means the same for both */
 function fcOk(v){ v = +v; return v >= FC_FMIN && v <= FC_FMAX ? v : 1; }
-function fcPair(f){ return f && typeof f === 'object' ? { s:fcOk(f.s), w:fcOk(f.w) } : { s:fcOk(f == null ? 1 : f), w:fcOk(f == null ? 1 : f) }; }
-function fcFac(){ var F = fcUI(); return { s:fcOk(F.fs), w:fcOk(F.fw) }; }
-function fcAreaFac(a){ return !a ? { s:1, w:1 } : a.fcs != null || a.fcw != null ? { s:fcOk(a.fcs == null ? 1 : a.fcs), w:fcOk(a.fcw == null ? 1 : a.fcw) } : fcPair(a.fcf == null ? 1 : a.fcf); }
-function fcEffFac(a){ var y = fcFac(), g = fcAreaFac(a), r = function(v){ return Math.round(v * 10000) / 10000; }; return { s:r(y.s * g.s), w:r(y.w * g.w) }; }
-function fcFKey(f){ return f.s + '/' + f.w; }
+function fcOkP(v){ v = +v; return v >= 1 && v <= FC_FMAX ? Math.round(v * 100) / 100 : 1; }
+function fcPair(f){ return f && typeof f === 'object' ? { s:fcOk(f.s), w:fcOk(f.w), p:fcOkP(f.p) } : { s:fcOk(f == null ? 1 : f), w:fcOk(f == null ? 1 : f), p:1 }; }
+function fcFac(){ var F = fcUI(); return { s:fcOk(F.fs), w:fcOk(F.fw), p:1 }; }
+function fcAreaFac(a){ var r = !a ? { s:1, w:1 } : a.fcs != null || a.fcw != null ? { s:fcOk(a.fcs == null ? 1 : a.fcs), w:fcOk(a.fcw == null ? 1 : a.fcw) } : fcPair(a.fcf == null ? 1 : a.fcf); r.p = a ? fcOkP(a.fcp) : 1; return r; }
+function fcEffFac(a){ var y = fcFac(), g = fcAreaFac(a), r = function(v){ return Math.round(v * 10000) / 10000; }; return { s:r(y.s * g.s), w:r(y.w * g.w), p:g.p }; }
+function fcFKey(f){ return f.s + '/' + f.w + '/' + (f.p || 1); }
+/* the old-plastic factor of a bunch born on day-of-year doy (inP, when known from the date: born in July or later) */
+function fcPAt(f, doy, inP){ return (inP == null ? doy >= FC_P_FROM : inP) ? (f.p || 1) : 1; }
 /* the factor on day-of-year doy: the summer one at the bottom of the curve, the winter one at its top */
 function fcFacAt(f, doy){ f = fcPair(f || fcFac()); return f.s + (f.w - f.s) * (1 + Math.cos(2 * Math.PI * (doy - FC_PEAK) / 365.25)) / 2; }
-/* days from tying to the middle of the harvest, for bunches tied on day-of-year doy */
-function fcDelay(doy, f){ return fcFacAt(f, doy) * (FC_MID + FC_AMP * Math.cos(2 * Math.PI * (doy - FC_PEAK) / 365.25)); }
+/* days from birth to the middle of the harvest, for bunches born on day-of-year doy; and half the spread of that harvest */
+function fcDelay(doy, f, inP){ f = fcPair(f || fcFac()); return fcPAt(f, doy, inP) * fcFacAt(f, doy) * (FC_MID + FC_AMP * Math.cos(2 * Math.PI * (doy - FC_PEAK) / 365.25)); }
+function fcHalf(doy, f, inP){ f = fcPair(f || fcFac()); return fcPAt(f, doy, inP) * fcFacAt(f, doy) * FC_HALF; }
 function fcUI(){
   if (!UI.fc){
     var o = null; try { o = JSON.parse(localStorage.getItem(FC_KEY) || 'null'); } catch (e) {}
@@ -7612,7 +7623,7 @@ function fcLag(d){ var doy = diffDays(d.slice(0, 4) + '-01-01', d) + 1; return M
 function fcBagSpan(d, f){ return { a:fcWin(addDays(d, -fcLag(d)), f).a, b:fcWin(d, f).b }; }
 /* the harvest window of bunches born on day d */
 function fcWin(d, f){
-  f = fcPair(f || fcFac()); var doy = diffDays(d.slice(0, 4) + '-01-01', d) + 1, mid = fcDelay(doy, f), half = fcFacAt(f, doy) * FC_HALF;
+  f = fcPair(f || fcFac()); var doy = diffDays(d.slice(0, 4) + '-01-01', d) + 1, inP = d.slice(5, 7) >= '07', mid = fcDelay(doy, f, inP), half = fcHalf(doy, f, inP);
   return { a:addDays(d, Math.round(mid - half)), b:addDays(d, Math.round(mid + half)) };
 }
 /* days counted from FC_DAY0, and back; kept, because the same dates come again and again */
@@ -7959,6 +7970,9 @@ function onFcClick(a, act){
 }
 /* the typed price and kilos per bunch: empty = worked out from the records */
 function onFcChange(el){
+  /* the old-plastic factor of a greenhouse (bunches born July–December): fcAP-<id> */
+  var pm = /^fcAP-(.+)$/.exec(el.id || '');
+  if (pm){ var ap = areaById(pm[1]); if (!ap) return true; var pv = fcOkP(el.value); snap(); if (pv === 1) delete ap.fcp; else ap.fcp = pv; commit(); return true; }
   /* ripening factors: fcFS / fcFW for the year, fcAS-<id> / fcAW-<id> for a greenhouse; empty = 1 */
   var fm = /^fc(F|A)(S|W)(?:-(.+))?$/.exec(el.id || '');
   if (fm){
@@ -8001,8 +8015,8 @@ function fcCalStats(f){
 function fcCalChart(D){
   var F = fcUI(), yf = fcFac(), one = D && D.area && D.sel.length === 1 ? D.sel[0].a : null, f = one ? fcEffFac(one) : yf, S = fcCalStats(f), base = [], W = 360, H = 230, L = 26, R = 6, T = 14, B = 34;
   /* 3.91: the months axis fitted to the band (and the dashed base curve when it is drawn), in round steps */
-  var lo = Infinity, hi = -Infinity, showBase = f.s !== 1 || f.w !== 1;
-  for (var q = 1; q <= 366; q += 3){ var cq = fcDelay(q, f) / 30.44, hq = fcFacAt(f, q) * FC_HALF / 30.44; lo = Math.min(lo, cq - hq); hi = Math.max(hi, cq + hq); if (showBase){ var bq = fcDelay(q, 1) / 30.44; lo = Math.min(lo, bq); hi = Math.max(hi, bq); } }
+  var lo = Infinity, hi = -Infinity, showBase = f.s !== 1 || f.w !== 1 || (f.p || 1) !== 1;
+  for (var q = 1; q <= 366; q += 3){ var cq = fcDelay(q, f) / 30.44, hq = fcHalf(q, f) / 30.44; lo = Math.min(lo, cq - hq); hi = Math.max(hi, cq + hq); if (showBase){ var bq = fcDelay(q, 1) / 30.44; lo = Math.min(lo, bq); hi = Math.max(hi, bq); } }
   S.forEach(function(s){ lo = Math.min(lo, s.mid); hi = Math.max(hi, s.hi); });
   var AX = mzAxis(lo, hi);
   var xx = function(doy){ return L + (W - L - R) * (doy - 1) / 365; }, yy = function(v){ return T + (H - T - B) * (1 - (v - AX.min) / (AX.max - AX.min)); };
@@ -8010,7 +8024,7 @@ function fcCalChart(D){
   for (var gi = 0; gi <= AX.k; gi++){ var v = AX.min + AX.step * gi; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy(v) + '" y2="' + yy(v) + '" stroke="var(--line)" stroke-width="1"/>'
     + '<text x="' + (L - 6) + '" y="' + (yy(v) + 4) + '" text-anchor="end" font-size="10" fill="var(--muted)">' + esc(fmtN(Math.round(v * 100) / 100)) + '</text>'; }
   for (var d = 1; d <= 366; d += 3){
-    var c = fcDelay(d, f) / 30.44, h = fcFacAt(f, d) * FC_HALF / 30.44, x = xx(Math.min(d, 365)).toFixed(1);
+    var c = fcDelay(d, f) / 30.44, h = fcHalf(d, f) / 30.44, x = xx(Math.min(d, 365)).toFixed(1);
     base.push(x + ',' + yy(fcDelay(d, 1) / 30.44).toFixed(1));
     mid.push(x + ',' + yy(c).toFixed(1)); up.push(x + ',' + yy(c + h).toFixed(1)); dn.unshift(x + ',' + yy(c - h).toFixed(1));
   }
@@ -8029,15 +8043,16 @@ function fcCalChart(D){
   var rows = S.map(function(s){ return '<tr><td>' + esc(fcMon(s.m)) + '</td><td>' + esc(fmtDMs(s.wa) + ' – ' + fmtDMs(s.wb)) + '</td><td>' + esc(t('fc_ch_mo', { a:fmtN(Math.round(s.mid * 10) / 10) })) + '</td></tr>'; }).join('');
   var lo = S.reduce(function(a, s){ return s.mid < a.mid ? s : a; }), hi = S.reduce(function(a, s){ return s.mid > a.mid ? s : a; });
   var inp = function(id, v){ return '<input class="inp fcfac" id="' + esc(id) + '" inputmode="decimal" autocomplete="off" placeholder="1" value="' + (v !== 1 ? esc(fmtN(v)) : '') + '">'; };
-  var head = '<div class="fcafrow fcafh"><span></span><span>' + esc(t('fc_f_s')) + '</span><span>' + esc(t('fc_f_w')) + '</span></div>';
-  var yr = '<div class="field"><label>' + esc(t('fc_fac_l')) + '</label><div class="fcaf">' + head + '<div class="fcafrow"><span>' + esc(t('fc_f_year')) + '</span>' + inp('fcFS', yf.s) + inp('fcFW', yf.w) + '</div></div><p class="hint">' + esc(t('fc_fac_h')) + '</p></div>';
-  var ban = DB.areas.filter(dlIsBanana), af = ban.length ? '<div class="field"><label>' + esc(t('fc_af_l')) + '</label><div class="fcaf">' + head + ban.map(function(a){
+  var head = function(p){ return '<div class="fcafrow' + (p ? ' p3' : '') + ' fcafh"><span></span><span>' + esc(t('fc_f_s')) + '</span><span>' + esc(t('fc_f_w')) + '</span>' + (p ? '<span>' + esc(t('fc_f_p')) + '</span>' : '') + '</div>'; };
+  var sel = function(id, v){ return '<select class="inp fcfac fcsel" id="' + esc(id) + '" aria-label="' + esc(t('fc_f_p')) + '">' + FC_P_OPTS.map(function(o){ return '<option value="' + o + '"' + (o === v ? ' selected' : '') + '>' + esc(o === 1 ? t('fc_f_p_no') : '× ' + fmtN(o)) + '</option>'; }).join('') + '</select>'; };
+  var yr = '<div class="field"><label>' + esc(t('fc_fac_l')) + '</label><div class="fcaf">' + head(false) + '<div class="fcafrow"><span>' + esc(t('fc_f_year')) + '</span>' + inp('fcFS', yf.s) + inp('fcFW', yf.w) + '</div></div><p class="hint">' + esc(t('fc_fac_h')) + '</p></div>';
+  var ban = DB.areas.filter(dlIsBanana), af = ban.length ? '<div class="field"><label>' + esc(t('fc_af_l')) + '</label><div class="fcaf">' + head(true) + ban.map(function(a){
       var v = fcAreaFac(a);
-      return '<div class="fcafrow"><span>' + esc(a.name) + '</span>' + inp('fcAS-' + a.id, v.s) + inp('fcAW-' + a.id, v.w) + '</div>';
-    }).join('') + '</div><p class="hint">' + esc(t('fc_af_h')) + '</p></div>' : '';
+      return '<div class="fcafrow p3"><span>' + esc(a.name) + '</span>' + inp('fcAS-' + a.id, v.s) + inp('fcAW-' + a.id, v.w) + sel('fcAP-' + a.id, v.p) + '</div>';
+    }).join('') + '</div><p class="hint">' + esc(t('fc_af_h')) + ' ' + esc(t('fc_f_p_h')) + '</p></div>' : '';
   return '<section class="sec fcch"><div class="sec-h"><h2>' + esc(t('fc_ch_t')) + '</h2></div><div class="fcset">'
     + '<p class="hint" style="margin:0">' + esc(t('fc_ch_s', { lo:fcMonL(lo.m), a:fmtN(Math.round(lo.mid * 10) / 10), hi:fcMonL(hi.m), b:fmtN(Math.round(hi.mid * 10) / 10) })) + '</p>'
-    + (one ? '<p class="hint" style="margin:0"><b>' + esc(t('fc_ch_one', { a:one.name, s:fmtN(f.s), w:fmtN(f.w) })) + '</b></p>' : '') + (f.s !== 1 || f.w !== 1 ? '<p class="hint" style="margin:0">' + esc(t('fc_ch_base')) + '</p>' : '')
+    + (one ? '<p class="hint" style="margin:0"><b>' + esc(t('fc_ch_one', { a:one.name, s:fmtN(f.s), w:fmtN(f.w) }) + ((f.p || 1) !== 1 ? ' · ' + t('fc_ch_p', { p:fmtN(f.p) }) : '')) + '</b></p>' : '') + (showBase ? '<p class="hint" style="margin:0">' + esc(t('fc_ch_base')) + '</p>' : '')
     + '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + esc(t('fc_ch_t')) + '">' + g + '</svg>'
     + yr + af
     + '<table class="fccal"><thead><tr><th>' + esc(t('fc_ch_c1')) + '</th><th>' + esc(t('fc_cal_c2')) + '</th><th>' + esc(t('fc_ch_c3')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>';
@@ -8387,7 +8402,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.95';
+const VERSION = '3.96';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -8537,7 +8552,7 @@ function normalizeDB(d){
   }, stampOf(s)));
   out.areas = (Array.isArray(d.areas) ? d.areas : []).filter(a => a && a.id && a.name).map(a => Object.assign({
     id:String(a.id), name:String(a.name).slice(0, 40), kind:AREA_KINDS.some(k => k[0] === a.kind) ? a.kind : 'diger',
-    size:(a.size === '' || a.size == null || !isFinite(num(a.size, NaN))) ? '' : num(a.size, ''), note:String(a.note || ''), grp:String(a.grp || '').trim().slice(0, 30), sample:!!a.sample }, mpGeoNorm(a.geo).length ? { geo:mpGeoNorm(a.geo) } : {}, dlNorm(a.dl).length ? { dl:dlNorm(a.dl) } : {}, +a.fide > 0 ? { fide:Math.min(1e6, Math.round(+a.fide)) } : {}, +a.fcf >= 0.5 && +a.fcf <= 2 && +a.fcf !== 1 ? { fcf:Math.round(+a.fcf * 100) / 100 } : {}, +a.fcs >= 0.5 && +a.fcs <= 2 && +a.fcs !== 1 ? { fcs:Math.round(+a.fcs * 100) / 100 } : {}, +a.fcw >= 0.5 && +a.fcw <= 2 && +a.fcw !== 1 ? { fcw:Math.round(+a.fcw * 100) / 100 } : {}, stampOf(a)));
+    size:(a.size === '' || a.size == null || !isFinite(num(a.size, NaN))) ? '' : num(a.size, ''), note:String(a.note || ''), grp:String(a.grp || '').trim().slice(0, 30), sample:!!a.sample }, mpGeoNorm(a.geo).length ? { geo:mpGeoNorm(a.geo) } : {}, dlNorm(a.dl).length ? { dl:dlNorm(a.dl) } : {}, +a.fide > 0 ? { fide:Math.min(1e6, Math.round(+a.fide)) } : {}, +a.fcf >= 0.5 && +a.fcf <= 2 && +a.fcf !== 1 ? { fcf:Math.round(+a.fcf * 100) / 100 } : {}, +a.fcs >= 0.5 && +a.fcs <= 2 && +a.fcs !== 1 ? { fcs:Math.round(+a.fcs * 100) / 100 } : {}, +a.fcw >= 0.5 && +a.fcw <= 2 && +a.fcw !== 1 ? { fcw:Math.round(+a.fcw * 100) / 100 } : {}, +a.fcp > 1 && +a.fcp <= 2 ? { fcp:Math.round(+a.fcp * 100) / 100 } : {}, stampOf(a)));
   const sids = new Set(out.staff.map(s => s.id)), aids = new Set(out.areas.map(a => a.id));
   out.tasks = d.tasks.filter(x => x && x.id && validDate(x.date)).map(x => Object.assign({
     id:String(x.id), title:String(x.title || '').slice(0, 80) || '—', cat:CAT_IDS.includes(x.cat) ? x.cat : 'diger', areas:(Array.isArray(x.areas) ? x.areas : [x.area]).map(String).filter((id, i, a) => aids.has(id) && a.indexOf(id) === i),
@@ -11569,7 +11584,7 @@ function init(){
   window.addEventListener('pagehide', () => { if (ROLE === 'admin' && dirty) pushNow(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { SY:{ arl:arlUI, brief:briefPrefs, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { SY:{ arl:arlUI, brief:briefPrefs, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, half:fcHalf, pair:fcPair, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
