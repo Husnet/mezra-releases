@@ -1602,6 +1602,12 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .brief.text{grid-template-columns:minmax(0,1fr);padding:14px 14px 10px}
 .brief.text .brief-script{margin:10px 0 0}
 .dlc-m{margin-bottom:8px}
+.rgbar{display:flex;align-items:flex-end;gap:6px}
+.rgbar .rgf{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rgbar .rgf span{font-size:12px;color:var(--muted);padding-left:2px}
+.rgbar .rgf .inp{padding:8px 6px;font-size:14px;min-width:0;width:100%}
+.rgbar .iconbtn{flex:none;margin-bottom:2px}
+.rgdays{margin:4px 0 0;text-align:center}
 </style>
 </head>
 <body>
@@ -1919,6 +1925,7 @@ tr:{
   wb_text_sub:"{n} görev · metin",
   dlc_m_left:"Dal sayısı", dlc_m_bag:"Asılan dal", dlc_t_bag:"Zaman içinde asılan dal", dlc_bag_wk:"o hafta asılan", dlc_bag_mo:"o ay asılan", dlc_sofar:"şimdiye kadar",
   dlc_note_bag:"Bağlandı kayıtlarından hesaplanır: her nokta o haftada (6 ay) ya da o ayda (1 yıl, Tümü) asılan dal sayısıdır; sayımlar katılmaz. Son nokta bu hafta ya da bu ay şimdiye kadar asılanlardır.",
+  bk_per_range:"Aralık", rg_from:"Başlangıç", rg_to:"Bitiş", rg_days:"{n} gün", rg_last:"Son dönemler", rg_custom:"Tarih aralığı", rg_points:"Noktalar", dlc_r_rg:"Aralık",
   dl_tab:"Dallar", dl_title:"Seralardaki dallar", dl_intro:"Her seradaki muz dalı: son sayım + sonradan bağlananlar − Hasat'ta kesilenler. Sayım, o günün kesiminden sonra yapılmış sayılır.",
   dl_no_areas:"Muz serası yok. Ayarlar › Alanlar'da seranın türünü “Muz serası” seçin.", dl_total:"Tüm seralarda, {d} itibarıyla", dl_unit:"dal",
   dl_none:"Henüz sayım yok", dl_line_c:"Sayım {d}: {n}", dl_line_nc:"Sayım yok", dl_line_b:"+{n} bağlandı", dl_line_k:"−{n} kesildi",
@@ -2617,18 +2624,51 @@ function synthCash(c){
 }
 
 /* ---------- period ---------- */
+/* ================= 3.99: any period, from a date to a date, in every statistic =================
+   Gelir-Gider, Hasat and Döviz kuru: a fourth period "Aralık" with two dates (B.from, B.to); the breakdowns go week by week
+   when the range is two months or less, month by month beyond. İstatistik: "Aralık" next to Hafta / Ay / Yıl, the points
+   week by week, month by month or year by year as the user picks (S.rg = { from, to, g }). Dallar chart: "Aralık" next to
+   6 ay / 1 yıl / Tümü (S.from, S.to). The arrows move a range by its own length. */
+function rgDef(){ var td = today(); return { from:addMonths(td.slice(0, 7) + '-01', -2), to:td }; }
+function rgFix(o){ if (!validDate(o.from) || !validDate(o.to)){ var d = rgDef(); o.from = d.from; o.to = d.to; } if (o.from > o.to){ var x = o.from; o.from = o.to; o.to = x; } return o; }
+function rgLabel(a, b){ var y = a.slice(0, 4) !== b.slice(0, 4) || a.slice(0, 4) !== today().slice(0, 4); return fmtDMs(a) + (y ? ' ' + a.slice(2, 4) : '') + ' – ' + fmtDMs(b) + (y ? ' ' + b.slice(2, 4) : ''); }
+function rgShift(o, dir){ var n = diffDays(o.from, o.to) + 1; o.from = addDays(o.from, n * dir); o.to = addDays(o.to, n * dir); }
+/* the two date fields and the arrows */
+function rgBar(act, o, ids){
+  return '<div class="rgbar"><button class="iconbtn bordered" data-act="' + act + '" data-dir="-1" aria-label="' + esc(t('prev')) + '">' + ic('chevL') + '</button>'
+    + '<label class="rgf"><span>' + esc(t('rg_from')) + '</span><input class="inp" type="date" id="' + ids[0] + '" value="' + esc(o.from) + '" max="' + esc(o.to) + '"></label>'
+    + '<label class="rgf"><span>' + esc(t('rg_to')) + '</span><input class="inp" type="date" id="' + ids[1] + '" value="' + esc(o.to) + '" min="' + esc(o.from) + '"></label>'
+    + '<button class="iconbtn bordered" data-act="' + act + '" data-dir="1" aria-label="' + esc(t('next')) + '">' + ic('chevR') + '</button></div>'
+    + '<p class="hint rgdays">' + esc(t('rg_days', { n:diffDays(o.from, o.to) + 1 })) + '</p>';
+}
+/* Gelir-Gider / Hasat: how fine the breakdown of a range is */
+function bkGran(){ var B = bkUI(); if (B.per !== 'range') return B.per; var r = bkRange(); return diffDays(r[0], r[1]) > 62 ? 'year' : 'month'; }
+function bkRangeMonths(){ var r = bkRange(), out = []; for (var m = r[0].slice(0, 7); m <= r[1].slice(0, 7); m = addMonths(m + '-01', 1).slice(0, 7)) out.push(m); return out; }
+/* the date fields: Gelir-Gider (bkFrom/bkTo), İstatistik (hsFrom/hsTo), Dallar (dlcFrom/dlcTo) */
+function onRgChange(el){
+  var id = el.id || '', v = el.value;
+  if (!/^(bk|hs|dlc)(From|To)$/.test(id)) return false;
+  if (!validDate(v)) return true;
+  var o = id.indexOf('bk') === 0 ? bkUI() : id.indexOf('hs') === 0 ? hsUI().rg : dlcUI();
+  if (/From$/.test(id)) o.from = v; else o.to = v;
+  rgFix(o); if (id.indexOf('hs') === 0) hsUI().pt = -1; if (id.indexOf('dlc') === 0) dlcUI().pt = -1;
+  render(); return true;
+}
 function bkUI(){ if (!UI.bk) UI.bk = { per:'month', wk:weekStart(today()), ym:today().slice(0, 7), y:today().slice(0, 4), side:'exp', cat:'', area:'', prod:'', pm:'', sort:'date' }; return UI.bk; }
-function bkRange(){ var B = bkUI(); if (!B.wk) B.wk = weekStart(today()); return B.per === 'year' ? [B.y + '-01-01', B.y + '-12-31'] : B.per === 'week' ? [B.wk, addDays(B.wk, 6)] : monthBounds(B.ym); }
-function bkLabel(){ var B = bkUI(); return B.per === 'year' ? B.y : B.per === 'week' ? fmtDMs(B.wk) + ' – ' + fmtDMs(addDays(B.wk, 6)) : fmtMonth(B.ym); }
+function bkRange(){ var B = bkUI(); if (!B.wk) B.wk = weekStart(today()); if (B.per === 'range'){ rgFix(B); return [B.from, B.to]; } return B.per === 'year' ? [B.y + '-01-01', B.y + '-12-31'] : B.per === 'week' ? [B.wk, addDays(B.wk, 6)] : monthBounds(B.ym); }
+function bkLabel(){ var B = bkUI(); if (B.per === 'range'){ rgFix(B); return rgLabel(B.from, B.to); } return B.per === 'year' ? B.y : B.per === 'week' ? fmtDMs(B.wk) + ' – ' + fmtDMs(addDays(B.wk, 6)) : fmtMonth(B.ym); }
 function bkStep(dir){
   var B = bkUI();
+  if (B.per === 'range'){ rgFix(B); rgShift(B, dir); return; }
   if (B.per === 'year') B.y = String(+B.y + dir);
   else if (B.per === 'week'){ B.wk = addDays(B.wk, 7 * dir); B.ym = B.wk.slice(0, 7); B.y = B.wk.slice(0, 4); }
   else { var d = toDate(B.ym + '-01'); B.ym = iso(new Date(d.getFullYear(), d.getMonth() + dir, 1, 12)).slice(0, 7); }
 }
 function bkPeriodBar(){
   var B = bkUI(), cur = B.per === 'year' ? B.y === today().slice(0, 4) : B.per === 'week' ? B.wk === weekStart(today()) : B.ym === today().slice(0, 7);
-  return '<div class="seg full" role="group">' + ['week', 'month', 'year'].map(function(p){ return '<button data-act="bk-per" data-v="' + p + '" aria-pressed="' + (B.per === p) + '">' + esc(t('bk_per_' + p)) + '</button>'; }).join('') + '</div>'
+  var segs = '<div class="seg full" role="group">' + ['week', 'month', 'year', 'range'].map(function(p){ return '<button data-act="bk-per" data-v="' + p + '" aria-pressed="' + (B.per === p) + '">' + esc(t('bk_per_' + p)) + '</button>'; }).join('') + '</div>';
+  if (B.per === 'range'){ rgFix(B); return segs + rgBar('bk-nav', B, ['bkFrom', 'bkTo']); }
+  return segs
     + '<div class="datenav"><button class="iconbtn bordered" data-act="bk-nav" data-dir="-1" aria-label="' + esc(t('prev')) + '">' + ic('chevL') + '</button><div class="lbl"><b>' + esc(bkLabel()) + '</b></div><button class="iconbtn bordered" data-act="bk-nav" data-dir="1" aria-label="' + esc(t('next')) + '">' + ic('chevR') + '</button>'
     + (cur ? '' : '<button class="btn sm" data-act="bk-now">' + esc(t(B.per === 'year' ? 'bk_this_year' : B.per === 'week' ? 'bk_this_week' : 'bk_this_month')) + '</button>') + '</div>';
 }
@@ -2666,7 +2706,7 @@ function bkBar(label, sub, val, share, col, act, extra){
 }
 function bkDateChips(act, cur){ var td = today(), y = addDays(td, -1); return qchip(act, td, esc(t('today')), cur === td) + qchip(act, y, esc(t('yesterday')), cur === y); }
 function bkAreaChips(act, cur){ return qchip(act, '', esc(t('no_area')), !cur) + areaBlocks().map(function(b){ return b.areas.map(function(a){ return qchip(act, a.id, esc(a.name), cur === a.id); }).join(''); }).join(''); }
-function bkMonths(){ var B = bkUI(), out = []; for (var m = 1; m <= 12; m++) out.push(B.y + '-' + pad(m)); return out; }
+function bkMonths(){ var B = bkUI(), out = []; if (B.per === 'range') return bkRangeMonths(); for (var m = 1; m <= 12; m++) out.push(B.y + '-' + pad(m)); return out; }
 
 /* ================= Gelir-Gider page ================= */
 function viewFin(){
@@ -2720,7 +2760,7 @@ function viewFin(){
     }
   }
   /* year: month by month */
-  if (B.per === 'year'){
+  if (bkGran() === 'year'){
     var ms = bkMonths().map(function(ym){ var x = finTotals(monthBounds(ym), B.area); return { ym:ym, x:x }; }).filter(function(m){ return m.x.inc || m.x.exp; });
     if (ms.length){
       var mx = Math.max.apply(null, ms.map(function(m){ return Math.max(m.x.inc, m.x.exp); }));
@@ -2893,13 +2933,13 @@ function viewHarv(){
   /* time breakdown: a week by day, a month by week, a year by month */
   var slots = [];
   if (B.per === 'week') for (var i = 0; i < 7; i++){ var dd = addDays(B.wk, i); slots.push({ lab:fmtDayTitle(dd), from:dd, to:dd }); }
-  else if (B.per === 'month') for (var w = weekStart(r[0]); w <= r[1]; w = addDays(w, 7)) slots.push({ lab:fmtDMs(w < r[0] ? r[0] : w) + ' – ' + fmtDMs(addDays(w, 6) > r[1] ? r[1] : addDays(w, 6)), from:w, to:addDays(w, 6), act:'hv-week', v:w });
+  else if (bkGran() === 'month') for (var w = weekStart(r[0]); w <= r[1]; w = addDays(w, 7)) slots.push({ lab:fmtDMs(w < r[0] ? r[0] : w) + ' – ' + fmtDMs(addDays(w, 6) > r[1] ? r[1] : addDays(w, 6)), from:w, to:addDays(w, 6), act:'hv-week', v:w });
   else bkMonths().forEach(function(ym){ var mb = monthBounds(ym); slots.push({ lab:fmtMonth(ym), from:mb[0], to:mb[1], act:'bk-month', v:ym }); });
   slots.forEach(function(sl){ sl.kg = 0; sl.sum = 0; sl.dal = 0; list.forEach(function(x){ if (x.d >= sl.from && x.d <= sl.to){ sl.kg += x.kg; sl.sum += harvSum(x); sl.dal += x.dal || 0; } }); });
   slots = slots.filter(function(sl){ return sl.kg || sl.dal; });
-  if (slots.length > 1 || B.per !== 'week'){
+  if (slots.length > 1 || bkGran() !== 'week'){
     var sm = Math.max.apply(null, slots.map(function(sl){ return sl.kg; }).concat([1])), sd = Math.max.apply(null, slots.map(function(sl){ return sl.dal; }).concat([1])), sByDal = !slots.some(function(sl){ return sl.kg; });
-    h += '<section class="sec"><div class="sec-h"><h2>' + esc(t(B.per === 'week' ? 'hv_by_day' : B.per === 'month' ? 'hv_by_week' : 'bk_by_month')) + '</h2></div><div class="bkcard">' + slots.map(function(sl){
+    h += '<section class="sec"><div class="sec-h"><h2>' + esc(t(bkGran() === 'week' ? 'hv_by_day' : bkGran() === 'month' ? 'hv_by_week' : 'bk_by_month')) + '</h2></div><div class="bkcard">' + slots.map(function(sl){
       return bkBar(esc(sl.lab), [sl.kg ? fmtKg(sl.kg) : '', sl.dal ? t('hv_dal_n', { n:fmtInt(sl.dal) }) : '', sl.dal ? kpdS(function(z){ return z.d >= sl.from && z.d <= sl.to; }) : ''].filter(Boolean).join(' · '), sl.sum ? fmtMoney(sl.sum) : sl.kg ? fmtKg(sl.kg) : t('hv_dal_n', { n:fmtInt(sl.dal) }), sByDal ? sl.dal / sd : sl.kg / sm, col, sl.act || '', sl.act ? ' data-v="' + sl.v + '"' : '');
     }).join('') + '</div></section>';
   }
@@ -3088,7 +3128,7 @@ function onBooksClick(a, act, id, sh, st){
     case 'go-harv': case 'goto-harv': closeDrawer(); closeAllSheets(); UI.preview = ''; setTab(UI.tab === 'hstat' || UI.tab === 'dal' || UI.tab === 'fc' ? UI.tab : 'harv'); return true;
     case 'pay-edit-bk': { var pq = DB.pays.find(function(z){ return z.id === id; }); if (pq){ UI.pz.ym = pq.d.slice(0, 7); openLedger(pq.s, null, mvEditForm('pay', pq)); } return true; }
     case 'goto-pay': UI.pz.mode = 'ledger'; if (B.per === 'month') UI.pz.ym = B.ym; setTab('pay'); return true;
-    case 'bk-per': { var was = B.per; B.per = a.dataset.v; if (B.per === 'year') B.y = (was === 'week' ? B.wk : B.ym).slice(0, 4); if (B.per === 'week'){ var cw = weekStart(today()); B.wk = was === 'month' && B.ym !== today().slice(0, 7) ? weekStart(B.ym + '-01') : was === 'year' && B.y !== today().slice(0, 4) ? weekStart(B.y + '-01-01') : cw; } if (B.per === 'month' && was === 'week') B.ym = B.wk.slice(0, 7); render(); return true; }
+    case 'bk-per': { if (a.dataset.v === 'range'){ if (B.per !== 'range'){ var r0 = bkRange(); B.from = r0[0]; B.to = r0[1] > today() && r0[0] <= today() ? today() : r0[1]; B.per = 'range'; } render(); return true; } if (B.per === 'range'){ B.per = 'month'; B.ym = B.to.slice(0, 7); B.y = B.to.slice(0, 4); B.wk = weekStart(B.to); } var was = B.per; B.per = a.dataset.v; if (B.per === 'year') B.y = (was === 'week' ? B.wk : B.ym).slice(0, 4); if (B.per === 'week'){ var cw = weekStart(today()); B.wk = was === 'month' && B.ym !== today().slice(0, 7) ? weekStart(B.ym + '-01') : was === 'year' && B.y !== today().slice(0, 4) ? weekStart(B.y + '-01-01') : cw; } if (B.per === 'month' && was === 'week') B.ym = B.wk.slice(0, 7); render(); return true; }
     case 'bk-nav': bkStep(+a.dataset.dir); render(); return true;
     case 'bk-now': B.ym = today().slice(0, 7); B.y = today().slice(0, 4); B.wk = weekStart(today()); render(); return true;
     case 'hv-week': B.per = 'week'; B.wk = a.dataset.v; render(); return true;
@@ -5817,7 +5857,7 @@ function viewFx(){
     h += '<section class="sec"><div class="hs-card">' + sv2 + '</svg><div class="hs-tip"><div class="hs-tr"><span class="hs-sw" style="background:var(--s' + (c === 'EUR' ? 7 : 1) + ')"></span><span class="nm">' + esc(fmtLong(pub[pt])) + '</span><span class="v">1 ' + sym + ' = ' + esc(fmtRate(rv(pub[pt]))) + ' ₺</span></div></div></div></section>';
   }
   /* day by day (week, month) or month by month (year) */
-  if (B.per === 'year'){
+  if (bkGran() === 'year'){
     var rows = bkMonths().filter(function(ym){ return ym + '-01' <= td; }).map(function(ym){ var mb = monthBounds(ym), kk = fxKeys(c).filter(function(z){ return z >= mb[0] && z <= mb[1]; }); return { ym:ym, n:kk.length, a:kk.length ? fxAvg(mb[0], mb[1], c) : 0 }; });
     h += '<section class="sec"><div class="sec-h"><h2>' + esc(t('fx_months_t')) + '</h2></div><div class="bkcard">' + rows.slice().reverse().map(function(o){
       return '<button class="bkrow click fxrow" data-act="bk-month" data-v="' + o.ym + '"><span class="bkl"><b>' + esc(fmtMonth(o.ym)) + '</b><small>' + esc(o.n ? t('fx_avg_s', { n:o.n }) : t('fx_nodata')) + '</small></span><span class="bkv">' + esc(o.a ? fmtRate(Math.round(o.a * 100) / 100) + ' ₺' : '–') + '</span></button>';
@@ -5888,13 +5928,20 @@ function onFxChange(el){ if (el.id !== 'fxFix' || isV()) return false; onFxInput
 /* ================= Hasat istatistikleri: curves per area / group / product / grade ================= */
 var HS_N = { week:[8, 13, 26, 52], month:[6, 12, 24, 36], year:[0] };
 var HS_METRICS = ['kg', 'dal', 'kpd', 'tl', 'tlkg'];
-var HS_ACTS = ['hs-per', 'hs-n', 'hs-m', 'hs-by', 'hs-prod', 'hs-sel', 'hs-pt', 'hs-top', 'hs-nav'];
-function hsUI(){ if (!UI.hs) UI.hs = { per:'month', n:12, metric:'kg', by:'area', prod:'', sel:{}, pt:-1, off:0 }; return UI.hs; }
+var HS_ACTS = ['hs-rg', 'hs-rgnav', 'hs-per', 'hs-n', 'hs-m', 'hs-by', 'hs-prod', 'hs-sel', 'hs-pt', 'hs-top', 'hs-nav'];
+function hsUI(){ if (!UI.hs) UI.hs = { per:'month', n:12, metric:'kg', by:'area', prod:'', sel:{}, pt:-1, off:0 }; if (!UI.hs.rg || typeof UI.hs.rg !== 'object') UI.hs.rg = Object.assign({ on:false }, rgDef()); return UI.hs; }
 var hsRatio = function(m){ return m === 'kpd' || m === 'tlkg'; };
 
 /* the periods on the x axis, oldest first; off shifts the whole window back */
 function hsPeriods(S){
   var td = today(), out = [], i;
+  if (S.rg && S.rg.on){
+    var R = rgFix(S.rg), a0 = R.from, b0 = R.to, cl = function(a, b, k, l, lf){ out.push({ k:k, a:a < a0 ? a0 : a, b:b > b0 ? b0 : b, l:l, lf:lf }); };
+    if (S.per === 'week') for (var w = weekStart(a0); w <= b0; w = addDays(w, 7)){ var wb = addDays(w, 6), wa = w < a0 ? a0 : w, we = wb > b0 ? b0 : wb; cl(w, wb, w, fmtDMs(wa), fmtDMs(wa) + ' – ' + fmtDMs(we)); }
+    else if (S.per === 'month') for (var m = a0.slice(0, 7), j = 0; m <= b0.slice(0, 7); m = addMonths(m + '-01', 1).slice(0, 7), j++){ var mb = monthBounds(m), mi = +m.slice(5) - 1; cl(mb[0], mb[1], m, NM().mshort[mi].replace('.', '') + (mi === 0 || !j ? ' ' + m.slice(2, 4) : ''), fmtMonth(m)); }
+    else for (var y = +a0.slice(0, 4); y <= +b0.slice(0, 4); y++) cl(y + '-01-01', y + '-12-31', String(y), String(y), String(y));
+    return out;
+  }
   if (S.per === 'week'){
     var w = addDays(weekStart(td), -7 * S.n * S.off);
     for (i = S.n - 1; i >= 0; i--){ var a = addDays(w, -7 * i), b = addDays(a, 6); out.push({ k:a, a:a, b:b, l:fmtDMs(a), lf:fmtDMs(a) + ' – ' + fmtDMs(b) }); }
@@ -5988,7 +6035,7 @@ function hsData(){
     return { k:k, name:hsName(by, k), col:hsCol(by, k), slot:hsSlot(by, k), vals:P.map(function(p){ var l = list.filter(function(h){ return h.d >= p.a && h.d <= p.b; }); return l.length || !hsRatio(m) ? hsVal(l, m) : null; }), tot:list.length ? hsVal(list, m) : null };
   });
   /* the same length of time just before, for the change figure */
-  var len = P.length, prevA = S.per === 'week' ? addDays(P[0].a, -7 * len) : S.per === 'month' ? addMonths(P[0].a, -len) : (+P[0].k - len) + '-01-01';
+  var len = P.length, prevA = S.rg && S.rg.on ? addDays(r[0], -(diffDays(r[0], r[1]) + 1)) : S.per === 'week' ? addDays(P[0].a, -7 * len) : S.per === 'month' ? addMonths(P[0].a, -len) : (+P[0].k - len) + '-01-01';
   var prevRows = DB.harv.filter(function(h){ return h.d >= prevA && h.d < r[0] && (!S.prod || h.prod === S.prod) && hsKey(by, h) != null; });
   return { S:S, P:P, r:r, rows:rows, rank:rank, sel:sel, series:series, total:rows.length ? hsVal(rows, m) : null, prev:prevRows.length ? hsVal(prevRows, m) : null };
 }
@@ -6028,15 +6075,17 @@ function viewHStat(){
   var h = band({ title:t('hs_title'), back:true, noGear:true }) + '<div class="page hs">';
   if (!DB.harv.length) return h + emptyCard(t('hv_empty_t'), t('hs_none'), '', 'chart') + '</div>';
   /* filters: one block above the chart */
+  h += '<div class="seg full" role="group">' + [['0', 'rg_last'], ['1', 'rg_custom']].map(function(o){ return '<button data-act="hs-rg" data-v="' + o[0] + '" aria-pressed="' + ((S.rg.on ? '1' : '0') === o[0]) + '">' + esc(t(o[1])) + '</button>'; }).join('') + '</div>';
+  if (S.rg.on) h += rgBar('hs-rgnav', S.rg, ['hsFrom', 'hsTo']) + '<span class="flabel" style="margin-top:6px">' + esc(t('rg_points')) + '</span>';
   h += '<div class="seg full" role="group">' + ['week', 'month', 'year'].map(function(p){ return '<button data-act="hs-per" data-v="' + p + '" aria-pressed="' + (S.per === p) + '">' + esc(t('bk_per_' + p)) + '</button>'; }).join('') + '</div>';
-  if (S.per !== 'year') h += '<div class="datenav"><button class="iconbtn bordered" data-act="hs-nav" data-dir="1" aria-label="' + esc(t('prev')) + '">' + ic('chevL') + '</button><div class="lbl"><b>' + esc(S.per === 'week' ? hsRange(D.P) : D.P[0].lf + ' – ' + D.P[D.P.length - 1].lf) + '</b></div><button class="iconbtn bordered" data-act="hs-nav" data-dir="-1" aria-label="' + esc(t('next')) + '"' + (S.off ? '' : ' disabled') + '>' + ic('chevR') + '</button></div>'
+  if (S.per !== 'year' && !S.rg.on) h += '<div class="datenav"><button class="iconbtn bordered" data-act="hs-nav" data-dir="1" aria-label="' + esc(t('prev')) + '">' + ic('chevL') + '</button><div class="lbl"><b>' + esc(S.per === 'week' ? hsRange(D.P) : D.P[0].lf + ' – ' + D.P[D.P.length - 1].lf) + '</b></div><button class="iconbtn bordered" data-act="hs-nav" data-dir="-1" aria-label="' + esc(t('next')) + '"' + (S.off ? '' : ' disabled') + '>' + ic('chevR') + '</button></div>'
     + '<div class="chips" role="group" aria-label="' + esc(t('hs_len')) + '">' + HS_N[S.per].map(function(k){ return '<button class="chip" data-act="hs-n" data-v="' + k + '" aria-pressed="' + (S.n === k) + '">' + esc(t(S.per === 'week' ? 'hs_n_w' : 'hs_n_m', { n:k })) + '</button>'; }).join('') + '</div>';
   h += '<div class="hs-f"><span class="flabel">' + esc(t('hs_metric')) + '</span><div class="chips wrap" role="group">' + HS_METRICS.map(function(k){ return '<button class="chip" data-act="hs-m" data-v="' + k + '" aria-pressed="' + (m === k) + '">' + esc(t('hs_m_' + k)) + '</button>'; }).join('') + '</div></div>';
   h += '<div class="hs-f"><span class="flabel">' + esc(t('hs_compare')) + '</span><div class="seg full sm" role="group">' + hsDims().map(function(d){ return '<button data-act="hs-by" data-v="' + d[0] + '" aria-pressed="' + (by === d[0]) + '">' + esc(t(d[1])) + '</button>'; }).join('') + '</div></div>';
   if (prods.length > 1 && by !== 'prod' && by !== 'q') h += '<div class="chips" role="group"><button class="chip" data-act="hs-prod" data-v="" aria-pressed="' + (!S.prod) + '">' + esc(t('hv_all_prod')) + '</button>' + prods.map(function(p){ return '<button class="chip" data-act="hs-prod" data-v="' + esc(p) + '" aria-pressed="' + (S.prod === p) + '"><span class="dot" style="--tc:' + prodCol(p) + '"></span>' + esc(p) + '</button>'; }).join('') + '</div>';
   /* headline: the whole filtered harvest in the window, against the window before */
   var pc = hsPct(D.total, D.prev);
-  h += '<div class="stats" style="margin-top:2px">' + stat('accent', hsBig(D.total, m), t(hsRatio(m) ? 'hs_avg' : 'hs_total'), S.per === 'week' ? hsRange(D.P) : D.P[0].lf + ' – ' + D.P[D.P.length - 1].lf, '')
+  h += '<div class="stats" style="margin-top:2px">' + stat('accent', hsBig(D.total, m), t(hsRatio(m) ? 'hs_avg' : 'hs_total'), S.rg.on ? rgLabel(S.rg.from, S.rg.to) : S.per === 'week' ? hsRange(D.P) : D.P[0].lf + ' – ' + D.P[D.P.length - 1].lf, '')
     + stat('', esc(pc || '–'), t('hs_vs_prev'), pc ? t('hs_prev_was', { v:hsFmt(D.prev, m) }) : t('hs_no_prev'), '') + '</div>';
   /* chart + legend (the chips are the legend, and choose what is drawn) */
   h += '<section class="sec"><div class="sec-h"><h2>' + esc(t('hs_m_' + m) + ' · ' + t('hs_per_' + S.per)) + '</h2></div><div class="hs-card">' + hsChart(D) + (D.series.length ? hsTip(D) : '') + '</div>';
@@ -6068,6 +6117,8 @@ function onStatsClick(a, act){
   var S = hsUI(), v = a.dataset.v;
   switch (act){
     case 'hs-per': S.per = v; S.n = v === 'week' ? 13 : v === 'month' ? 12 : 0; S.off = 0; S.pt = -1; break;
+    case 'hs-rg': S.rg.on = v === '1'; if (S.rg.on && S.per === 'year' && diffDays(S.rg.from, S.rg.to) < 400) S.per = 'month'; S.pt = -1; break;
+    case 'hs-rgnav': rgFix(S.rg); rgShift(S.rg, +a.dataset.dir); S.pt = -1; break;
     case 'hs-n': S.n = +v; S.off = 0; S.pt = -1; break;
     case 'hs-nav': S.off = Math.max(0, S.off + (+a.dataset.dir)); S.pt = -1; break;
     case 'hs-m': S.metric = v; break;
@@ -7223,7 +7274,7 @@ function onHAccChange(el){ if (el.id !== 'haBuyer') return false; var S = haStat
    Kept on the Alan itself (synced with the areas): a.dl = [{ id, d, k:'say'|'bag', n, t }] and a.fide (plants).
    Remaining today = last count (Sayım) + bunches tied after it (Bağlandı) − bunches cut in Hasat after it.
    A count is taken as done after that day's cutting: harvests of the count's own day are already in it. */
-var DL_ACTS = ['dl-say', 'dl-bag', 'dl-save', 'dl-open', 'dl-del', 'dlc-r', 'dlc-pt', 'dlc-a', 'dlc-m'];
+var DL_ACTS = ['dl-say', 'dl-bag', 'dl-save', 'dl-open', 'dl-del', 'dlc-r', 'dlc-pt', 'dlc-a', 'dlc-m', 'dlc-rgnav'];
 function dlNorm(list){
   return (Array.isArray(list) ? list : []).filter(function(x){ return x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && (x.k === 'say' || x.k === 'bag') && isFinite(+x.n) && +x.n >= 0; })
     .map(function(x){ return Object.assign({ id:String(x.id || uid()).slice(0, 20), d:x.d, k:x.k, n:Math.min(1e6, Math.round(+x.n)), t:+x.t || 0 }, +x.u > 0 ? { u:Math.round(+x.u) } : {}); })
@@ -7268,11 +7319,12 @@ function dlcUI(){ if (!UI.dlc) UI.dlc = { r:'y1', m:'left', pt:-1, off:{} }; if 
 /* 3.98: the chart shows either the bunches hanging (m:'left') or the bunches tied (asılan, m:'bag'): the bags recorded in
    each week (6 ay) or each month (1 yıl, Tümü), counts left out; the current week / month so far is the last point. */
 function dlcBagData(S){
-  var to = today(), L = DB.areas.filter(dlIsBanana).filter(function(a){ return (a.dl || []).length; });
+  var to = today(); if (S.r === 'rg' && S.to < to) to = S.to;
+  var L = DB.areas.filter(dlIsBanana).filter(function(a){ return (a.dl || []).length; });
   if (!L.length) return null;
   var first = L.reduce(function(m, a){ return a.dl.reduce(function(mm, x){ return !mm || x.d < mm ? x.d : mm; }, m); }, '');
-  var R = DLC_R[S.r] || DLC_R.y1, from = R.days ? addDays(to, -R.days) : first; if (from < first) from = first;
-  var wk = S.r === 'm6', P = [], B = [];
+  var R = DLC_R[S.r] || DLC_R.y1, from = S.r === 'rg' ? S.from : R.days ? addDays(to, -R.days) : first; if (from < first) from = first; if (from > to) return null;
+  var wk = S.r === 'm6' || (S.r === 'rg' && diffDays(from, to) <= 92), P = [], B = [];
   if (wk){ for (var d = to; d > addDays(from, -7); d = addDays(d, -7)){ P.unshift(d); B.unshift([addDays(d, -6), d]); } }
   else { for (var m = from.slice(0, 7); m <= to.slice(0, 7); m = addMonths(m + '-01', 1).slice(0, 7)){ var mb = monthBounds(m), e = mb[1] > to ? to : mb[1]; P.push(e); B.push([mb[0], e]); } }
   if (!P.length) return null;
@@ -7283,24 +7335,25 @@ function dlcBagData(S){
   });
   if (!series.some(function(s){ return s.on; })) series[0].on = true;
   var pt = S.pt >= 0 && S.pt < P.length ? S.pt : P.length - 1;
-  return { S:S, P:P, B:B, wk:wk, bag:true, step:wk ? 7 : 30, series:series, pt:pt };
+  return { S:S, P:P, B:B, wk:wk, bag:true, step:wk ? 7 : 30, series:series, pt:pt, live:to === today() };
 }
 
-var DLC_R = { m6:{ days:182, step:3 }, y1:{ days:364, step:7 }, all:{ days:0, step:0 } };
+var DLC_R = { m6:{ days:182, step:3 }, y1:{ days:364, step:7 }, all:{ days:0, step:0 }, rg:{ days:0, step:0 } };
 function dlcData(){
   var S = dlcUI(), to = today();
+  if (S.r === 'rg'){ rgFix(S); if (S.to < to) to = S.to; }
   if (S.m === 'bag') return dlcBagData(S);
   var L = DB.areas.filter(dlIsBanana).map(function(a){ return { a:a, led:dlLedger(a, to), st:dlState(a) }; }).filter(function(x){ return x.led; });
   if (!L.length) return null;
   var first = L.reduce(function(m, x){ return !m || x.led.first < m ? x.led.first : m; }, '');
-  var R = DLC_R[S.r] || DLC_R.y1, from = R.days ? addDays(to, -R.days) : first; if (from < first) from = first;
+  var R = DLC_R[S.r] || DLC_R.y1, from = S.r === 'rg' ? S.from : R.days ? addDays(to, -R.days) : first; if (from < first) from = first; if (from > to) return null;
   var span = diffDays(from, to), step = R.step || Math.max(7, Math.ceil(span / 60)), P = [];
   for (var d = to; d >= from; d = addDays(d, -step)) P.unshift(d);
   if (P[0] > from && P.length < 2) P.unshift(from);
   var series = L.map(function(x){
     var vals = P.map(function(p, j){
       if (p < x.led.first) return null;
-      if (j === P.length - 1) return Math.max(0, x.st ? x.st.left : 0);
+      if (j === P.length - 1 && to === today()) return Math.max(0, x.st ? x.st.left : 0);
       var s = 0, c = 0; for (var k = 0; k < step; k++){ var dd = addDays(p, -k); if (dd < x.led.first) break; s += x.led.v[dd]; c++; }
       return c ? s / c : null;
     });
@@ -7308,7 +7361,7 @@ function dlcData(){
   });
   if (!series.some(function(s){ return s.on; })) series[0].on = true;
   var pt = S.pt >= 0 && S.pt < P.length ? S.pt : P.length - 1;
-  return { S:S, P:P, step:step, series:series, pt:pt };
+  return { S:S, P:P, step:step, series:series, pt:pt, live:to === today() };
 }
 /* 3.91: the value axis of every chart, fitted to the data: from a round value just under the lowest point to a round
    value above the highest (550 at most → 600, not 1 000: the top line is always over the highest point), 2 to 6 steps
@@ -7388,17 +7441,17 @@ function dlcTip(D){
   var n = D.P.length, pt = D.pt, last = pt === n - 1, tot = 0, any = false;
   var rows = D.series.map(function(se){ var v = se.vals[pt]; if (v != null){ tot += v; any = true; } return { se:se, v:v }; });
   return '<div class="hs-tip"><div class="hs-tiph"><button class="iconbtn sm" data-act="dlc-pt" data-i="' + Math.max(0, pt - 1) + '" aria-label="' + esc(t('prev')) + '"' + (pt <= 0 ? ' disabled' : '') + '>' + ic('chevL', 'sm') + '</button>'
-    + (D.bag ? '<b>' + esc(D.wk ? fmtDM(D.B[pt][0]) + ' – ' + fmtDM(D.B[pt][1]) : fmtMonth(D.P[pt].slice(0, 7))) + '<small class="dlc-when">' + esc(t(D.wk ? 'dlc_bag_wk' : 'dlc_bag_mo') + (last ? ' · ' + t('dlc_sofar') : '')) + '</small></b>'
-      : '<b>' + esc(fmtDMY(D.P[pt])) + '<small class="dlc-when">' + esc(last ? t('dlc_today') : t('dlc_avg', { n:D.step })) + '</small></b>')
+    + (D.bag ? '<b>' + esc(D.wk ? fmtDM(D.B[pt][0]) + ' – ' + fmtDM(D.B[pt][1]) : fmtMonth(D.P[pt].slice(0, 7))) + '<small class="dlc-when">' + esc(t(D.wk ? 'dlc_bag_wk' : 'dlc_bag_mo') + (last && D.live ? ' · ' + t('dlc_sofar') : '')) + '</small></b>'
+      : '<b>' + esc(fmtDMY(D.P[pt])) + '<small class="dlc-when">' + esc(last && D.live ? t('dlc_today') : t('dlc_avg', { n:D.step })) + '</small></b>')
     + '<button class="iconbtn sm" data-act="dlc-pt" data-i="' + Math.min(n - 1, pt + 1) + '" aria-label="' + esc(t('next')) + '"' + (pt >= n - 1 ? ' disabled' : '') + '>' + ic('chevR', 'sm') + '</button></div>'
     + rows.map(function(x){ return '<button class="hs-tr dlc-tr' + (x.se.on ? '' : ' off') + '" data-act="dlc-a" data-id="' + esc(x.se.a.id) + '" aria-pressed="' + x.se.on + '"><span class="hs-sw" style="background:' + x.se.col + '"></span><span class="nm">' + esc(x.se.a.name) + '</span><span class="v">' + (x.v == null ? '—' : esc(dlFmt(Math.round(x.v)))) + '</span></button>'; }).join('')
     + (D.series.length > 1 && any ? '<div class="hs-tr dlc-tot"><span class="hs-sw"></span><span class="nm">' + esc(t('dlc_tot')) + '</span><span class="v">' + esc(dlFmt(Math.round(tot))) + '</span></div>' : '') + '</div>';
 }
 function dlcHTML(){
-  var D = dlcData(); if (!D) return '';
+  var D = dlcData(); if (!D && dlcUI().r === 'rg' && DB.areas.some(function(a){ return dlIsBanana(a) && (a.dl || []).length; })) return '<section class="sec dlc"><div class="sec-h"><h2>' + esc(t('dlc_t')) + '</h2></div><div class="card dlc-card"><div class="seg full" role="group">' + ['m6', 'y1', 'all', 'rg'].map(function(r){ return '<button data-act="dlc-r" data-v="' + r + '" aria-pressed="' + (dlcUI().r === r) + '">' + esc(t('dlc_r_' + r)) + '</button>'; }).join('') + '</div>' + rgBar('dlc-rgnav', rgFix(dlcUI()), ['dlcFrom', 'dlcTo']) + '<p class="hint">' + esc(t('hs_nodata')) + '</p></div></section>'; if (!D) return '';
   return '<section class="sec dlc"><div class="sec-h"><h2>' + esc(t(D.bag ? 'dlc_t_bag' : 'dlc_t')) + '</h2></div><div class="card dlc-card">'
     + '<div class="seg full dlc-m" role="group">' + [['left', 'dlc_m_left'], ['bag', 'dlc_m_bag']].map(function(o){ return '<button data-act="dlc-m" data-v="' + o[0] + '" aria-pressed="' + ((D.S.m || 'left') === o[0]) + '">' + esc(t(o[1])) + '</button>'; }).join('') + '</div>'
-    + '<div class="seg full" role="group">' + ['m6', 'y1', 'all'].map(function(r){ return '<button data-act="dlc-r" data-v="' + r + '" aria-pressed="' + (D.S.r === r) + '">' + esc(t('dlc_r_' + r)) + '</button>'; }).join('') + '</div>'
+    + '<div class="seg full" role="group">' + ['m6', 'y1', 'all', 'rg'].map(function(r){ return '<button data-act="dlc-r" data-v="' + r + '" aria-pressed="' + (D.S.r === r) + '">' + esc(t('dlc_r_' + r)) + '</button>'; }).join('') + '</div>' + (D.S.r === 'rg' ? rgBar('dlc-rgnav', D.S, ['dlcFrom', 'dlcTo']) : '')
     + dlcChart(D) + dlcTip(D) + '<p class="hint dlc-note">' + esc(t(D.bag ? 'dlc_note_bag' : 'dlc_note')) + '</p></div></section>';
 }
 
@@ -7572,7 +7625,8 @@ function onDalClick(a, act, id, sh, st){
     case 'dl-bag': openDalForm(id, 'bag'); return true;
     case 'dl-save': if (sh && st) dlSave(sh, st); return true;
     case 'dl-open': UI.dlOpen = UI.dlOpen === id ? '' : id; render(); return true;
-    case 'dlc-r': { var CS = dlcUI(); CS.r = a.dataset.v; CS.pt = -1; render(); return true; }
+    case 'dlc-r': { var CS = dlcUI(); if (a.dataset.v === 'rg' && CS.r !== 'rg'){ var dr = DLC_R[CS.r] || DLC_R.y1; CS.to = today(); CS.from = dr.days ? addDays(CS.to, -dr.days) : addDays(CS.to, -364); } CS.r = a.dataset.v; CS.pt = -1; render(); return true; }
+    case 'dlc-rgnav': { var CR = dlcUI(); rgFix(CR); rgShift(CR, +a.dataset.dir); CR.pt = -1; render(); return true; }
     case 'dlc-m': { var CM = dlcUI(); CM.m = a.dataset.v === 'bag' ? 'bag' : 'left'; CM.pt = -1; render(); return true; }
     case 'dlc-pt': dlcUI().pt = +a.dataset.i; render(); return true;
     case 'dlc-a': { var CA = dlcUI(), shown = dlcData().series.filter(function(x){ return x.on; }).length; if (!CA.off[id] && shown <= 1) return true; if (CA.off[id]) delete CA.off[id]; else CA.off[id] = 1; render(); return true; }
@@ -8430,7 +8484,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.98';
+const VERSION = '3.99';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -11494,6 +11548,7 @@ async function onFiles(el){
 }
 function onChange(e){
   const el = e.target, sh = sheetOf(el), st = sh ? sh.state : null;
+  if (!sh && onRgChange(el)) return;
   if (onJrChange(el, sh, st)) return;
   if (!isV() && onHAccChange(el)) return;
   if (!isV() && onFcChange(el)) return;
