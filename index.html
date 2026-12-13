@@ -2780,7 +2780,7 @@ function finRow0(x){
 }
 function openFinEntry(x, k, draft){
   var isDraft = draft != null, isNew = !x, B = bkUI(), r = bkRange(), td = today();
-  var st = isNew ? { k:k || 'exp', cat:'', a:'', d:inRange(td, r) ? td : r[1], n:'', prod:'', pm:lastPm(DB.fin.filter(function(z){ return z.k === (k || 'exp'); })) || 'nakit', area:B.area && B.area.slice(0, 2) !== 'g:' ? B.area : '' } : Object.assign({}, x, { a:fmtN(x.a) });
+  var st = isNew ? { k:k || 'exp', cat:'', a:'', d:td, n:'', prod:'', pm:lastPm(DB.fin.filter(function(z){ return z.k === (k || 'exp'); })) || 'nakit', area:B.area && B.area.slice(0, 2) !== 'g:' ? B.area : '' } : Object.assign({}, x, { a:fmtN(x.a) });
   st.isNew = isNew; if (isDraft) st.draft = draft;
   if (!st.cat) st.cat = st.k === 'inc' ? 'satis' : 'mazot';
   openSheet({ state:st, render:function(){ return { title:t(isDraft ? 'ai_edit_row' : isNew ? 'bk_new' : 'bk_edit'), body:finForm(st) + stampLine(isNew || isDraft ? null : x),
@@ -2938,7 +2938,7 @@ function hvRows(prod){ var o = {}; HQ.forEach(function(q){ var p = lastPrice(pro
 function openHarvEntry(x, draft){
   var isDraft = draft != null, isNew = !x, B = bkUI(), r = bkRange(), td = today(), last = DB.harv.slice().sort(function(a, b){ return a.d < b.d ? 1 : -1; })[0];
   var prod0 = B.prod || (last ? last.prod : 'Muz');
-  var st = isNew ? { prod:prod0, area:B.area && B.area.slice(0, 2) !== 'g:' ? B.area : (last ? last.area : ''), d:inRange(td, r) ? td : r[1], kg:'', price:lastPrice(prod0), n:'', pm:lastPm(DB.harv), q:'', dal:'', bt:'' }
+  var st = isNew ? { prod:prod0, area:B.area && B.area.slice(0, 2) !== 'g:' ? B.area : (last ? last.area : ''), d:td, kg:'', price:lastPrice(prod0), n:'', pm:lastPm(DB.harv), q:'', dal:'', bt:'' }
     : Object.assign({}, x, { kg:x.kg ? fmtN(x.kg) : '', price:x.price ? fmtN(x.price) : '', q:x.q || '', dal:x.dal ? String(x.dal) : '', bt:x.bt || '' });
   st.pmode = x && x.tot > 0 ? 'tot' : hvPmode(); st.tot = x && harvSum(x) > 0 ? fmtN(harvSum(x)) : '';
   st.isNew = isNew && !isDraft; st.autoP = isNew ? st.price : null; if (isDraft) st.draft = draft;
@@ -8402,7 +8402,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.96';
+const VERSION = '3.97';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
