@@ -1601,6 +1601,7 @@ small.hqs{font-weight:400;color:var(--muted);font-size:12px}
 .arldone{margin-top:6px}
 .brief.text{grid-template-columns:minmax(0,1fr);padding:14px 14px 10px}
 .brief.text .brief-script{margin:10px 0 0}
+.dlc-m{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -1916,6 +1917,8 @@ tr:{
   grp_auto:"Sera / Bahçe olarak ayır", grp_auto_hint:"Alanları iki gruba ayırın: seralar ve bahçeler. Türüne göre tek dokunuşla ayrılır; her alanın düzenleme sayfasında da değiştirebilirsiniz.",
   grp_auto_done:"{s} alan Sera, {b} alan Bahçe grubuna alındı", grp_pick_all:"{g}: hepsini seç",
   wb_text_sub:"{n} görev · metin",
+  dlc_m_left:"Dal sayısı", dlc_m_bag:"Asılan dal", dlc_t_bag:"Zaman içinde asılan dal", dlc_bag_wk:"o hafta asılan", dlc_bag_mo:"o ay asılan", dlc_sofar:"şimdiye kadar",
+  dlc_note_bag:"Bağlandı kayıtlarından hesaplanır: her nokta o haftada (6 ay) ya da o ayda (1 yıl, Tümü) asılan dal sayısıdır; sayımlar katılmaz. Son nokta bu hafta ya da bu ay şimdiye kadar asılanlardır.",
   dl_tab:"Dallar", dl_title:"Seralardaki dallar", dl_intro:"Her seradaki muz dalı: son sayım + sonradan bağlananlar − Hasat'ta kesilenler. Sayım, o günün kesiminden sonra yapılmış sayılır.",
   dl_no_areas:"Muz serası yok. Ayarlar › Alanlar'da seranın türünü “Muz serası” seçin.", dl_total:"Tüm seralarda, {d} itibarıyla", dl_unit:"dal",
   dl_none:"Henüz sayım yok", dl_line_c:"Sayım {d}: {n}", dl_line_nc:"Sayım yok", dl_line_b:"+{n} bağlandı", dl_line_k:"−{n} kesildi",
@@ -7220,7 +7223,7 @@ function onHAccChange(el){ if (el.id !== 'haBuyer') return false; var S = haStat
    Kept on the Alan itself (synced with the areas): a.dl = [{ id, d, k:'say'|'bag', n, t }] and a.fide (plants).
    Remaining today = last count (Sayım) + bunches tied after it (Bağlandı) − bunches cut in Hasat after it.
    A count is taken as done after that day's cutting: harvests of the count's own day are already in it. */
-var DL_ACTS = ['dl-say', 'dl-bag', 'dl-save', 'dl-open', 'dl-del', 'dlc-r', 'dlc-pt', 'dlc-a'];
+var DL_ACTS = ['dl-say', 'dl-bag', 'dl-save', 'dl-open', 'dl-del', 'dlc-r', 'dlc-pt', 'dlc-a', 'dlc-m'];
 function dlNorm(list){
   return (Array.isArray(list) ? list : []).filter(function(x){ return x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && (x.k === 'say' || x.k === 'bag') && isFinite(+x.n) && +x.n >= 0; })
     .map(function(x){ return Object.assign({ id:String(x.id || uid()).slice(0, 20), d:x.d, k:x.k, n:Math.min(1e6, Math.round(+x.n)), t:+x.t || 0 }, +x.u > 0 ? { u:Math.round(+x.u) } : {}); })
@@ -7261,10 +7264,32 @@ function dlLedger(a, to){
   }
   return { first:first, v:out };
 }
-function dlcUI(){ if (!UI.dlc) UI.dlc = { r:'y1', pt:-1, off:{} }; return UI.dlc; }
+function dlcUI(){ if (!UI.dlc) UI.dlc = { r:'y1', m:'left', pt:-1, off:{} }; if (!UI.dlc.m) UI.dlc.m = 'left'; return UI.dlc; }
+/* 3.98: the chart shows either the bunches hanging (m:'left') or the bunches tied (asılan, m:'bag'): the bags recorded in
+   each week (6 ay) or each month (1 yıl, Tümü), counts left out; the current week / month so far is the last point. */
+function dlcBagData(S){
+  var to = today(), L = DB.areas.filter(dlIsBanana).filter(function(a){ return (a.dl || []).length; });
+  if (!L.length) return null;
+  var first = L.reduce(function(m, a){ return a.dl.reduce(function(mm, x){ return !mm || x.d < mm ? x.d : mm; }, m); }, '');
+  var R = DLC_R[S.r] || DLC_R.y1, from = R.days ? addDays(to, -R.days) : first; if (from < first) from = first;
+  var wk = S.r === 'm6', P = [], B = [];
+  if (wk){ for (var d = to; d > addDays(from, -7); d = addDays(d, -7)){ P.unshift(d); B.unshift([addDays(d, -6), d]); } }
+  else { for (var m = from.slice(0, 7); m <= to.slice(0, 7); m = addMonths(m + '-01', 1).slice(0, 7)){ var mb = monthBounds(m), e = mb[1] > to ? to : mb[1]; P.push(e); B.push([mb[0], e]); } }
+  if (!P.length) return null;
+  var series = L.map(function(a){
+    var f = a.dl.reduce(function(mm, x){ return !mm || x.d < mm ? x.d : mm; }, '');
+    var vals = B.map(function(b){ if (b[1] < f) return null; var s = 0; a.dl.forEach(function(x){ if (x.k === 'bag' && x.d >= b[0] && x.d <= b[1]) s += +x.n || 0; }); return s; });
+    return { a:a, col:hsCol('area', a.id), vals:vals, on:!S.off[a.id] };
+  });
+  if (!series.some(function(s){ return s.on; })) series[0].on = true;
+  var pt = S.pt >= 0 && S.pt < P.length ? S.pt : P.length - 1;
+  return { S:S, P:P, B:B, wk:wk, bag:true, step:wk ? 7 : 30, series:series, pt:pt };
+}
+
 var DLC_R = { m6:{ days:182, step:3 }, y1:{ days:364, step:7 }, all:{ days:0, step:0 } };
 function dlcData(){
   var S = dlcUI(), to = today();
+  if (S.m === 'bag') return dlcBagData(S);
   var L = DB.areas.filter(dlIsBanana).map(function(a){ return { a:a, led:dlLedger(a, to), st:dlState(a) }; }).filter(function(x){ return x.led; });
   if (!L.length) return null;
   var first = L.reduce(function(m, x){ return !m || x.led.first < m ? x.led.first : m; }, '');
@@ -7363,16 +7388,18 @@ function dlcTip(D){
   var n = D.P.length, pt = D.pt, last = pt === n - 1, tot = 0, any = false;
   var rows = D.series.map(function(se){ var v = se.vals[pt]; if (v != null){ tot += v; any = true; } return { se:se, v:v }; });
   return '<div class="hs-tip"><div class="hs-tiph"><button class="iconbtn sm" data-act="dlc-pt" data-i="' + Math.max(0, pt - 1) + '" aria-label="' + esc(t('prev')) + '"' + (pt <= 0 ? ' disabled' : '') + '>' + ic('chevL', 'sm') + '</button>'
-    + '<b>' + esc(fmtDMY(D.P[pt])) + '<small class="dlc-when">' + esc(last ? t('dlc_today') : t('dlc_avg', { n:D.step })) + '</small></b>'
+    + (D.bag ? '<b>' + esc(D.wk ? fmtDM(D.B[pt][0]) + ' – ' + fmtDM(D.B[pt][1]) : fmtMonth(D.P[pt].slice(0, 7))) + '<small class="dlc-when">' + esc(t(D.wk ? 'dlc_bag_wk' : 'dlc_bag_mo') + (last ? ' · ' + t('dlc_sofar') : '')) + '</small></b>'
+      : '<b>' + esc(fmtDMY(D.P[pt])) + '<small class="dlc-when">' + esc(last ? t('dlc_today') : t('dlc_avg', { n:D.step })) + '</small></b>')
     + '<button class="iconbtn sm" data-act="dlc-pt" data-i="' + Math.min(n - 1, pt + 1) + '" aria-label="' + esc(t('next')) + '"' + (pt >= n - 1 ? ' disabled' : '') + '>' + ic('chevR', 'sm') + '</button></div>'
     + rows.map(function(x){ return '<button class="hs-tr dlc-tr' + (x.se.on ? '' : ' off') + '" data-act="dlc-a" data-id="' + esc(x.se.a.id) + '" aria-pressed="' + x.se.on + '"><span class="hs-sw" style="background:' + x.se.col + '"></span><span class="nm">' + esc(x.se.a.name) + '</span><span class="v">' + (x.v == null ? '—' : esc(dlFmt(Math.round(x.v)))) + '</span></button>'; }).join('')
     + (D.series.length > 1 && any ? '<div class="hs-tr dlc-tot"><span class="hs-sw"></span><span class="nm">' + esc(t('dlc_tot')) + '</span><span class="v">' + esc(dlFmt(Math.round(tot))) + '</span></div>' : '') + '</div>';
 }
 function dlcHTML(){
   var D = dlcData(); if (!D) return '';
-  return '<section class="sec dlc"><div class="sec-h"><h2>' + esc(t('dlc_t')) + '</h2></div><div class="card dlc-card">'
+  return '<section class="sec dlc"><div class="sec-h"><h2>' + esc(t(D.bag ? 'dlc_t_bag' : 'dlc_t')) + '</h2></div><div class="card dlc-card">'
+    + '<div class="seg full dlc-m" role="group">' + [['left', 'dlc_m_left'], ['bag', 'dlc_m_bag']].map(function(o){ return '<button data-act="dlc-m" data-v="' + o[0] + '" aria-pressed="' + ((D.S.m || 'left') === o[0]) + '">' + esc(t(o[1])) + '</button>'; }).join('') + '</div>'
     + '<div class="seg full" role="group">' + ['m6', 'y1', 'all'].map(function(r){ return '<button data-act="dlc-r" data-v="' + r + '" aria-pressed="' + (D.S.r === r) + '">' + esc(t('dlc_r_' + r)) + '</button>'; }).join('') + '</div>'
-    + dlcChart(D) + dlcTip(D) + '<p class="hint dlc-note">' + esc(t('dlc_note')) + '</p></div></section>';
+    + dlcChart(D) + dlcTip(D) + '<p class="hint dlc-note">' + esc(t(D.bag ? 'dlc_note_bag' : 'dlc_note')) + '</p></div></section>';
 }
 
 /* ================= 3.92 Diğer › Notlar: the farmer's dated notes, read by the AI assistant =================
@@ -7546,6 +7573,7 @@ function onDalClick(a, act, id, sh, st){
     case 'dl-save': if (sh && st) dlSave(sh, st); return true;
     case 'dl-open': UI.dlOpen = UI.dlOpen === id ? '' : id; render(); return true;
     case 'dlc-r': { var CS = dlcUI(); CS.r = a.dataset.v; CS.pt = -1; render(); return true; }
+    case 'dlc-m': { var CM = dlcUI(); CM.m = a.dataset.v === 'bag' ? 'bag' : 'left'; CM.pt = -1; render(); return true; }
     case 'dlc-pt': dlcUI().pt = +a.dataset.i; render(); return true;
     case 'dlc-a': { var CA = dlcUI(), shown = dlcData().series.filter(function(x){ return x.on; }).length; if (!CA.off[id] && shown <= 1) return true; if (CA.off[id]) delete CA.off[id]; else CA.off[id] = 1; render(); return true; }
     case 'dl-del': { var ar = areaById(id); if (ar && armed(a)){ snap(); ar.dl = (ar.dl || []).filter(function(x){ return x.id !== a.dataset.v; }); commit(); toast(t('dl_deleted'), true); } return true; }
@@ -8402,7 +8430,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.97';
+const VERSION = '3.98';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
