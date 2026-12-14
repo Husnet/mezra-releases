@@ -2911,7 +2911,7 @@ function viewHarv(){
     var byDal = !ars.some(function(a){ return a.kg; });
     h += '<section class="sec"><div class="sec-h"><h2>' + esc(t('hv_by_area')) + '</h2></div><div class="bkcard">' + ars.map(function(a){
       var ar = areaById(a.k), nm = ar ? ar.name : t('no_area');
-      return bkBar(ic('pin', 'sm') + esc(nm), [a.kg ? fmtKg(a.kg) : '', a.dal ? t('hv_dal_n', { n:fmtInt(a.dal) }) : '', a.dal ? kpdS(function(z){ return (z.area || '-') === a.k; }) : '', a.pkg ? t('hv_avg_s', { p:fmtMoney(a.sum / a.pkg) }) : '', ar && ar.size && a.kg ? t('hv_per_da', { v:fmtKg(a.kg / ar.size) }) : ''].filter(Boolean).join(' · '),
+      return bkBar(ic('pin', 'sm') + esc(nm), [a.kg ? fmtKg(a.kg) : '', a.dal ? t('hv_dal_n', { n:fmtInt(a.dal) }) : '', a.dal ? kpdS(function(z){ return (z.area || '-') === a.k; }) : '', a.dal ? (function(){ var L = kbase.filter(function(z){ return (z.area || '-') === a.k; }), tp = harvTlPerDal(L), up = tp ? harvFxPerDal(L) : 0; return tp ? t('hv_tl_per_dal', { v:fmtMoney(Math.round(tp)) }) + (up ? ' · ' + t('hv_tl_per_dal', { v:fmtFx(up) }) : '') : ''; })() : '', a.pkg ? t('hv_avg_s', { p:fmtMoney(a.sum / a.pkg) }) : '', ar && ar.size && a.kg ? t('hv_per_da', { v:fmtKg(a.kg / ar.size) }) : ''].filter(Boolean).join(' · '),
         a.sum ? fmtMoney(a.sum) : a.kg ? fmtKg(a.kg) : t('hv_dal_n', { n:fmtInt(a.dal) }), byDal ? a.dal / md : a.kg / ma, col, ar ? 'hv-area' : '', ar ? ' data-v="' + ar.id + '"' : '');
     }).join('') + '</div></section>';
   }
@@ -8484,7 +8484,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '3.99';
+const VERSION = '4.00';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
