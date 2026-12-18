@@ -1765,10 +1765,10 @@ tr:{
   bal_due:"Ödenecek {m}", bal_adv:"Avans {m}", bal_zero:"Ödendi",
   per_month:"{w} / ay", salary_chip:"Aylık maaş · {w}", l_salary_s:"Maaş",
   f_salary:"Aylık maaş ({c})", salary_ph:"Örn. 30.000", f_sal_from:"Başlangıç tarihi (hangi günden itibaren)", sal_hint_day:"{d} tarihinden itibaren: {m} ayı {k}/{n} gün üzerinden {a}, sonraki aylar tam maaş.", sal_hint_day_prev:"O günden önceki günler eski maaşla hesaplanır.",
-  sal_hint:"Maaş her ay ödenecek tutara eklenir; personel pasife alınırsa o ayın sonunda durur.",
+  sal_hint:"Maaş, ay bitince ödenecek tutara eklenir; personel pasife alınırsa o ayın sonunda durur.",
   sal_hint_new:"Yeni maaş seçilen tarihten itibaren geçerli olur; önceki aylar eski maaşla hesaplanır.",
   sal_history:"Maaş geçmişi: {list}", no_salary_hint:"Aylık maaş girilmemiş. Toplam borcu görmek için maaşı girin.", set_salary:"Maaşı gir",
-  incl_month_salary:"{m} maaşı dahil", salary_of:"{m} maaşı",
+  incl_month_salary:"{m} maaşı dahil", sal_pending:"{m} maaşı ({a}) dahil değil; ay bitince eklenir", salary_of:"{m} maaşı",
   wage_hint:"Uzun ya da ağır günler için Puantaj ekranından günlük prim ekleyebilirsiniz.",
   day_bonus:"Günlük prim", bonus_short:"prim", add_bonus:"Prim",
   bonus_all:"Herkese prim", bonus_all_title:"{d} için prim",
@@ -8484,7 +8484,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '4.02';
+const VERSION = '4.03';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -8836,7 +8836,8 @@ function curSalary(s){
 }
 function salaryMonths(s){
   if (s.kind !== 'monthly' || !s.sal || !s.sal.length) return [];
-  const cur = today().slice(0, 7), end = s.until && s.until < cur ? s.until : cur, out = [];
+  /* 4.03: a month's salary is owed once the month is over, not while it runs */
+  const last = addMonths(today().slice(0, 7) + '-01', -1).slice(0, 7), end = s.until && s.until < last ? s.until : last, out = [];
   for (let ym = s.sal[0].from, g = 0; ym <= end && g < 600; ym = nextYm(ym), g++){ const v = salaryOwed(s, ym); if (v > 0) out.push([ym, v]); }
   return out;
 }
@@ -10116,9 +10117,9 @@ function ledgerDetail(s, ui){
     + (s.kind === 'monthly' && !curSalary(s) ? '<div class="hint">' + esc(t('no_salary_hint')) + '</div><button class="linkbtn" data-act="edit-staff" data-id="' + s.id + '">' + ic('edit', 'sm') + esc(t('set_salary')) + '</button>' : '')
     + '</div></div>';
   if (money){
-    const cls = bal > 0.004 ? 'due' : bal < -0.004 ? 'adv' : 'zero', inclSal = s.kind === 'monthly' && bal > 0.004 && salaryIn(s, cur + '-01', td) > 0;
+    const cls = bal > 0.004 ? 'due' : bal < -0.004 ? 'adv' : 'zero', pendSal = s.kind === 'monthly' && (!s.until || s.until >= cur) ? salaryOwed(s, cur) : 0;
     b += '<div class="ledger-tot"><div class="wide ' + cls + '"><small>' + esc(bal < -0.004 ? t('l_advance') : t('l_total_due')) + '</small><b>' + esc(Math.abs(bal) > 0.004 ? fmtMoney(Math.abs(bal)) : t('bal_zero')) + '</b>'
-      + (inclSal ? '<span class="incl">' + esc(t('incl_month_salary', { m:cap(NM().months[toDate(td).getMonth()]) })) + '</span>' : '') + '</div></div>';
+      + (pendSal > 0 ? '<span class="incl">' + esc(t('sal_pending', { m:cap(NM().months[toDate(td).getMonth()]), a:fmtMoney(pendSal) })) + '</span>' : '') + '</div></div>';
   }
   b += '<div class="datenav"><button class="iconbtn bordered" data-act="lg-month" data-dir="-1" aria-label="' + esc(t('prev')) + '">' + ic('chevL') + '</button><div class="lbl"><b>' + esc(fmtMonth(ym)) + '</b><small>' + esc(fmtN(M.days) + ' ' + t('day_short')) + '</small></div><button class="iconbtn bordered" data-act="lg-month" data-dir="1" aria-label="' + esc(t('next')) + '">' + ic('chevR') + '</button></div>';
   if (money){
@@ -11675,7 +11676,7 @@ function init(){
   window.addEventListener('pagehide', () => { if (ROLE === 'admin' && dirty) pushNow(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { SAL:{ months:salaryMonths, total:salaryIn, edit:function(id){ openStaffEditor(staffById(id)); } }, SY:{ arl:arlUI, brief:briefPrefs, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, half:fcHalf, pair:fcPair, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { SAL:{ months:salaryMonths, total:salaryIn, edit:function(id){ openStaffEditor(staffById(id)); }, ledger:function(id){ openLedger(id); } }, SY:{ arl:arlUI, brief:briefPrefs, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, half:fcHalf, pair:fcPair, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

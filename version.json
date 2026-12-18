@@ -1,1 +1,1 @@
-{"v": "4.02", "apk": "https://raw.githubusercontent.com/Husnet/mezra-releases/main/Mezra-4.02.apk", "notes": "Personel: aylık maaşın başlangıcı artık gün olarak girilir (örn. 20 Ağustos). İlk ay o günden itibaren gün hesabıyla, sonraki aylar tam maaşla hesaplanır."}
+{"v": "4.03", "apk": "https://raw.githubusercontent.com/Husnet/mezra-releases/main/Mezra-4.03.apk", "notes": "Puantaj: aylık maaş artık ay bitince ödenecek tutara eklenir; içinde bulunulan ayın maaşı ay bitmeden toplam ödenecek tutara girmez."}
