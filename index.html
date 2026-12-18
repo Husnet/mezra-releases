@@ -1764,9 +1764,9 @@ tr:{
   kind_daily_s:"Yevmiyeci",
   bal_due:"Ödenecek {m}", bal_adv:"Avans {m}", bal_zero:"Ödendi",
   per_month:"{w} / ay", salary_chip:"Aylık maaş · {w}", l_salary_s:"Maaş",
-  f_salary:"Aylık maaş ({c})", salary_ph:"Örn. 30.000", f_sal_from:"Hangi aydan itibaren",
+  f_salary:"Aylık maaş ({c})", salary_ph:"Örn. 30.000", f_sal_from:"Başlangıç tarihi (hangi günden itibaren)", sal_hint_day:"{d} tarihinden itibaren: {m} ayı {k}/{n} gün üzerinden {a}, sonraki aylar tam maaş.", sal_hint_day_prev:"O günden önceki günler eski maaşla hesaplanır.",
   sal_hint:"Maaş her ay ödenecek tutara eklenir; personel pasife alınırsa o ayın sonunda durur.",
-  sal_hint_new:"Yeni maaş seçilen aydan itibaren geçerli olur; önceki aylar eski maaşla hesaplanır.",
+  sal_hint_new:"Yeni maaş seçilen tarihten itibaren geçerli olur; önceki aylar eski maaşla hesaplanır.",
   sal_history:"Maaş geçmişi: {list}", no_salary_hint:"Aylık maaş girilmemiş. Toplam borcu görmek için maaşı girin.", set_salary:"Maaşı gir",
   incl_month_salary:"{m} maaşı dahil", salary_of:"{m} maaşı",
   wage_hint:"Uzun ya da ağır günler için Puantaj ekranından günlük prim ekleyebilirsiniz.",
@@ -8484,7 +8484,7 @@ function onViewerAccClick(a, act, sh, st, busy){
   return false;
 }
 
-const VERSION = '4.01';
+const VERSION = '4.02';
 const KEY = 'ekip-plani-v1', UIKEY = 'ekip-plani-ui-v1', BK_HEAD = 'MEZRA-YEDEK';
 const AVN = 10;
 const CAT_IDS = CATS.map(c => c.id);
@@ -8606,9 +8606,12 @@ function sunTimes(ds, lat, lon){
 const DEF_SETTINGS = () => ({ lang:'', theme:'auto', farm:'', dayHours:8, workdays:[1,1,1,1,1,1,0], loc:'anamur', lat:36.075, lon:32.836, started:false, currency:'TL', sound:true });
 const emptyDB = () => ({ v:3, settings:DEF_SETTINGS(), teams:[], staff:[], areas:[], tasks:[], att:{}, pays:[], adj:[], fin:[], harv:[], debts:[], jr:[], noteHide:{ inc:[], exp:[], hv:[] } });
 /* salary history: [{ from:'YYYY-MM', a }] sorted, one entry per month */
+/* 4.02: a salary entry may start on a day of its month (d, 2…31): that month is owed by calendar days */
+function salDim(ym){ return +monthBounds(ym)[1].slice(8); }
+function salStart(e){ return e.from + '-' + ('0' + (e.d || 1)).slice(-2); }
 function normSal(v){
   if (!Array.isArray(v)) return [];
-  const l = v.filter(e => e && /^\d{4}-\d{2}$/.test(e.from) && isFinite(num(e.a, NaN))).map(e => ({ from:e.from, a:Math.max(0, round2(num(e.a, 0))) }));
+  const l = v.filter(e => e && /^\d{4}-\d{2}$/.test(e.from) && isFinite(num(e.a, NaN))).map(e => Object.assign({ from:e.from, a:Math.max(0, round2(num(e.a, 0))) }, +e.d >= 2 && +e.d <= 31 ? { d:Math.min(Math.round(+e.d), salDim(e.from)) } : {}));
   l.sort((x, y) => x.from < y.from ? -1 : x.from > y.from ? 1 : 0);
   return l.filter((e, i) => i === l.length - 1 || l[i + 1].from !== e.from);
 }
@@ -8795,7 +8798,7 @@ function autoAtt(){
   let ch = false;
   for (const s of DB.staff){
     if (!isAuto(s)) continue;
-    const from = s.sal && s.sal[0] && s.sal[0].from + '-01' > S.autoAtt ? s.sal[0].from + '-01' : S.autoAtt, until = s.until ? monthBounds(s.until)[1] : td;
+    const from = s.sal && s.sal[0] && salStart(s.sal[0]) > S.autoAtt ? salStart(s.sal[0]) : S.autoAtt, until = s.until ? monthBounds(s.until)[1] : td;
     for (let d = S.autoAtt, g = 0; d <= td && g < 800; d = addDays(d, 1), g++){
       const r = attOf(d, s.id), off = dow(d) === AUTO_OFF_DOW || !!leaveOf(s, d) || d < from || d > until;
       if (!off && s.active && !r){ (DB.att[d] = DB.att[d] || {})[s.id] = { f:1, h:0, w:0, auto:1 }; ch = true; }
@@ -8823,6 +8826,8 @@ function uniformRate(s, a, b){ let rate = null; for (const d in DB.att){ if (d <
 /* monthly salary: owed for every month from the first salary entry to this month (or the month the person left) */
 const nextYm = ym => addMonths(ym + '-01', 1).slice(0, 7);
 function salaryFor(s, ym){ let v = 0; for (const e of s.sal || []) if (e.from <= ym) v = e.a; return v; }
+/* what is owed for a month: the whole salary, or, in the month an entry starts on day d, the days before at the earlier salary and the days from d at the new one */
+function salaryOwed(s, ym){ let prev = 0, v = 0; for (const e of s.sal || []){ if (e.from > ym) break; if (e.from === ym && e.d > 1){ const n = salDim(ym); v = round2((prev * (e.d - 1) + e.a * (n - e.d + 1)) / n); } else v = e.a; prev = e.a; } return v; }
 function curSalary(s){
   if (s.kind !== 'monthly' || !s.sal || !s.sal.length) return 0;
   const v = salaryFor(s, today().slice(0, 7)); if (v) return v;
@@ -8832,7 +8837,7 @@ function curSalary(s){
 function salaryMonths(s){
   if (s.kind !== 'monthly' || !s.sal || !s.sal.length) return [];
   const cur = today().slice(0, 7), end = s.until && s.until < cur ? s.until : cur, out = [];
-  for (let ym = s.sal[0].from, g = 0; ym <= end && g < 600; ym = nextYm(ym), g++){ const v = salaryFor(s, ym); if (v > 0) out.push([ym, v]); }
+  for (let ym = s.sal[0].from, g = 0; ym <= end && g < 600; ym = nextYm(ym), g++){ const v = salaryOwed(s, ym); if (v > 0) out.push([ym, v]); }
   return out;
 }
 function salaryIn(s, a, b){ const A = a ? a.slice(0, 7) : '', B = b ? b.slice(0, 7) : ''; let v = 0; for (const [ym, x] of salaryMonths(s)) if ((!A || ym >= A) && (!B || ym <= B)) v += x; return round2(v); }
@@ -10011,7 +10016,7 @@ function openStaffEditor(s, from){
   const st = isNew ? { name:'', role:'', phone:'', color:nextColor(), hours:DB.settings.dayHours, active:true, note:'', team:UI.team || '', kind:'daily', wage:'', sal:[] }
     : Object.assign({}, s, { wage:s.wage || '', sal:(s.sal || []).map(e => Object.assign({}, e)) });
   const last = st.sal.length ? st.sal[st.sal.length - 1] : null, m = isNew ? 0 : curSalary(s);
-  st.salAmt = m ? fmtN(m) : ''; st.salOrig = st.salAmt; st.salFrom = last ? last.from : cur; st.salFromOrig = st.salFrom; st.salTouched = false;
+  st.salAmt = m ? fmtN(m) : ''; st.salOrig = st.salAmt; st.salFrom = last ? salStart(last) : today(); st.salFromOrig = st.salFrom; st.salTouched = false;
   st.isNew = isNew; st.from = from || '';
   openSheet({ state:st, render:() => ({ title:t(isNew ? 'staff_new' : 'staff_edit'), body:staffForm(st) + stampLine(isNew ? null : s), foot:(isNew ? '<button class="btn" data-act="sheet-close">' + esc(t('cancel')) + '</button>' : '<button class="btn danger" data-act="staff-del" data-id="' + s.id + '">' + ic('trash', 'sm') + esc(t('del')) + '</button>') + '<span class="spacer"></span><button class="btn primary" data-act="staff-save">' + ic('check', 'sm') + esc(t('save')) + '</button>' }),
     onData:sh => { const n = $('#sfTeams', sh.el); if (n) n.innerHTML = sfTeams(sh.state); } });
@@ -10025,7 +10030,7 @@ function staffForm(st){
     + '<div class="field"><span class="flabel">' + esc(t('f_kind')) + '</span><div class="opts" id="sfKind">' + KINDS.map(k => '<button type="button" data-act="sf-kind" data-v="' + k + '" aria-pressed="' + (st.kind === k) + '">' + esc(t('kind_' + k)) + '</button>').join('') + '</div></div>'
     + '<div class="field" id="sfWageF"' + (st.kind === 'daily' ? '' : ' hidden') + '><label for="sfWage">' + esc(t('f_wage', { c })) + '</label><input class="inp" id="sfWage" inputmode="decimal" value="' + esc(st.wage === '' ? '' : fmtN(st.wage)) + '" placeholder="' + esc(t('wage_ph')) + '" autocomplete="off"><p class="hint">' + esc(t('wage_hint')) + '</p></div>'
     + '<div class="field" id="sfSalF"' + (st.kind === 'monthly' ? '' : ' hidden') + '><label for="sfSal">' + esc(t('f_salary', { c })) + '</label><input class="inp" id="sfSal" inputmode="decimal" value="' + esc(st.salAmt) + '" placeholder="' + esc(t('salary_ph')) + '" autocomplete="off">'
-    + '<label for="sfSalFrom" class="sublabel">' + esc(t('f_sal_from')) + '</label><input class="inp" type="month" id="sfSalFrom" value="' + esc(st.salFrom) + '"><p class="hint" id="sfSalHint">' + esc(salHint(st)) + '</p></div>'
+    + '<label for="sfSalFrom" class="sublabel">' + esc(t('f_sal_from')) + '</label><input class="inp" type="date" id="sfSalFrom" value="' + esc(st.salFrom) + '"><p class="hint" id="sfSalHint">' + esc(salHint(st)) + '</p></div>'
     + '<div class="field"><label for="sfRole">' + esc(t('f_role')) + '</label><input class="inp" id="sfRole" list="roleList" value="' + esc(st.role) + '" placeholder="' + esc(t('role_ph')) + '" maxlength="40" autocomplete="off"><datalist id="roleList">' + ROLES[LANG].map(r => '<option value="' + esc(r) + '"></option>').join('') + '</datalist></div>'
     + '<div class="field"><label for="sfPhone">' + esc(t('f_phone')) + '</label><input class="inp" id="sfPhone" type="tel" inputmode="tel" value="' + esc(st.phone) + '" placeholder="' + esc(t('phone_ph')) + '" maxlength="24" autocomplete="off"></div>'
     + '<div class="field"><span class="flabel">' + esc(t('f_color')) + '</span><div class="colors" id="sfColors">' + colorsHTML(st) + '</div></div>'
@@ -10035,7 +10040,10 @@ function staffForm(st){
     + (st.isNew || !n ? '' : '<p class="hint">' + esc(t('staff_del_note', { n })) + '</p>');
 }
 function salHint(st){
-  const hist = (st.sal || []).filter(e => e.a > 0).map(e => fmtMonth(e.from) + ': ' + fmtMoney(e.a));
+  const hist = (st.sal || []).filter(e => e.a > 0).map(e => (e.d > 1 ? fmtDMY(salStart(e)) : fmtMonth(e.from)) + ': ' + fmtMoney(e.a));
+  const amt = parseAmount(String(st.salAmt || '').trim()), day = validDate(st.salFrom || '') ? +st.salFrom.slice(8) : 1;
+  if (day > 1 && isFinite(amt) && amt > 0){ const ym = st.salFrom.slice(0, 7), n = salDim(ym); let prev = 0; (st.sal || []).forEach(e => { if (e.from < ym) prev = e.a; });
+    return t('sal_hint_day', { d:fmtDMY(st.salFrom), m:fmtMonth(ym), k:n - day + 1, n, a:fmtMoney(round2((prev * (day - 1) + amt * (n - day + 1)) / n)) }) + (prev ? ' ' + t('sal_hint_day_prev') : ''); }
   if ((st.sal || []).length && String(st.salAmt).trim() !== String(st.salOrig).trim()) return t('sal_hint_new');
   return hist.length > 1 ? t('sal_history', { list:hist.join(' → ') }) : t('sal_hint');
 }
@@ -11347,9 +11355,9 @@ function onClick(e){
       /* salary history: a new amount applies from the chosen month, earlier months keep theirs */
       let sal = (st.sal || []).slice();
       if (rec.kind === 'monthly'){
-        const raw = String(st.salAmt || '').trim(), amt = parseAmount(raw), from = /^\d{4}-\d{2}$/.test(st.salFrom || '') ? st.salFrom : today().slice(0, 7);
+        const raw = String(st.salAmt || '').trim(), amt = parseAmount(raw), fromD = validDate(st.salFrom || '') ? st.salFrom : today(), from = fromD.slice(0, 7), fd = +fromD.slice(8);
         if (!raw) sal = [];
-        else if (isFinite(amt) && amt >= 0 && (raw !== String(st.salOrig).trim() || from !== st.salFromOrig || !sal.length)){ sal = sal.filter(e => e.from < from); sal.push({ from, a:round2(amt) }); }
+        else if (isFinite(amt) && amt >= 0 && (raw !== String(st.salOrig).trim() || fromD !== st.salFromOrig || !sal.length)){ sal = sal.filter(e => e.from < from); sal.push(Object.assign({ from, a:round2(amt) }, fd > 1 ? { d:fd } : {})); }
       }
       rec.sal = sal;
       let newId = null;
@@ -11518,9 +11526,9 @@ function onInput(e){
     case 'sfWage': st.wage = el.value; break;
     case 'sfSal': {
       st.salAmt = el.value;
-      if (st.sal.length && !st.salTouched && el.value.trim() !== String(st.salOrig).trim()){ st.salFrom = today().slice(0, 7); const m = $('#sfSalFrom', sh.el); if (m) m.value = st.salFrom; }
+      if (st.sal.length && !st.salTouched && el.value.trim() !== String(st.salOrig).trim()){ st.salFrom = today().slice(0, 7) + '-01'; const m = $('#sfSalFrom', sh.el); if (m) m.value = st.salFrom; }
       const h = $('#sfSalHint', sh.el); if (h) h.textContent = salHint(st); break; }
-    case 'sfSalFrom': if (/^\d{4}-\d{2}$/.test(el.value)){ st.salFrom = el.value; st.salTouched = true; } break;
+    case 'sfSalFrom': if (validDate(el.value)){ st.salFrom = el.value; st.salTouched = true; const hh = $('#sfSalHint', sh.el); if (hh) hh.textContent = salHint(st); } break;
     case 'baAmt': st.a = el.value; $('#baErr', sh.el).hidden = true; break;
     case 'tmName': st.name = el.value; $('#tmErr', sh.el).hidden = true; break;
     case 'tmNote': st.note = el.value; break;
@@ -11667,7 +11675,7 @@ function init(){
   window.addEventListener('pagehide', () => { if (ROLE === 'admin' && dirty) pushNow(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
   actInit(); pickInit(); bkInit(); setTimeout(() => updCheck(true), 2500);
-  window.__ekip = { SY:{ arl:arlUI, brief:briefPrefs, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, half:fcHalf, pair:fcPair, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
+  window.__ekip = { SAL:{ months:salaryMonths, total:salaryIn, edit:function(id){ openStaffEditor(staffById(id)); } }, SY:{ arl:arlUI, brief:briefPrefs, m3:m3, mirror:function(){ return SYNCED; }, dirty:function(){ return dirty; }, stamp:stampDB, base:stampBase, line:stampLine, want:syWant, local:syLocalDocs, norm:syNormSet, set:syCloudSet, merge:syMergeDocs }, DLC:{ led:dlLedger, data:dlcData, smooth:dlcSmooth, state:dlState, axis:mzAxis }, HS:{ data:hsData, short:hsShort }, NT:{ norm:normNotes, adv:advNotes, tool:advNotesTool, summary:advSummary, system:advSystem, docs:cloudDocs, body:advBody }, BK:{ get:bkGet, put:bkPut, run:bkRun, auto:bkAuto, parse:bkParse, script:BK_SCRIPT }, FC:{ win:fcWin, area:fcArea, data:fcData, cal:fcCalStats, past:fcPastData, delay:fcDelay, areaFac:fcAreaFac, eff:fcEffFac, lag:fcLag, half:fcHalf, pair:fcPair, bagSpan:fcBagSpan, price:fcPrice, pmon:fcPriceMonths, kg:fcKgStats, tool:function(n, i){ return advRunTool(n, i || {}); } }, MPX:{ cloud:function(){ return cloudDocs(DB); }, m2:mpM2, da:mpDa, toScr:function(la, lo){ return mpToScr(la, lo); }, get MP(){ return MP; }, get U(){ return MPU; } }, get DB(){ return DB; }, get UI(){ return UI; }, render, save, chatSync, get CHAT(){ return chatLoad(); }, aiLocal:aiLocalParse, BRIEF, VOICE, voiceEnsure, voiceLoad, voiceFor, briefText, briefPlay, briefPackEnsure, briefPack, briefStop, briefAuto, briefPrefs, trNum, get SFX_N(){ return SFX.n; }, SFX, playCash, playSfx, finTotals, bkRange, bkUI, harvSum, openEditor:id => openEditor(taskById(id)), t, planText, staffPlanText, genDates, sunTimes, parseBackup, today, addDays, attSum, balanceOf, ledgerOf, salaryMonths, statementText, monthSummaryText, moonOf, mainPhase, loadWeather, PDB, get ROLE(){ return ROLE; }, get RI(){ return RI; }, get SYNC_STATE(){ return SYNC_STATE; }, pushNow, pullNow, syncNow, commit, Fire, isV, viewDocs, vDBOf, curYm, jrPhotoSync, jrSyncState, JDB, get JR_DENIED(){ return JR_DENIED; } };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
